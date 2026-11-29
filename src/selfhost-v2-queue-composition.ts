@@ -9,7 +9,7 @@ import {
   cancelQueueReservationBeforeSend,
   refuseQueueReservationsBeforeFirstDelivery,
 } from "./selfhost-v2-queue-cancel.ts";
-import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-admission.ts";
 import {
   authorizeV2QueueBatchSend,
   confirmV2QueueBatchRetirement,

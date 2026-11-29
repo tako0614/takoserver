@@ -93,6 +93,10 @@ export {
 } from "./forms/artifact-source.ts";
 export { AT_LEAST_ONCE_QUEUE_FORM_URL } from "./forms/at-least-once-queue.ts";
 export {
+  createAtLeastOnceQueueForm,
+  V2_QUEUE_BACKEND_ID,
+} from "./forms/at-least-once-queue-backend.ts";
+export {
   fixedReferencesForContainerConsumerWorkerDeployment,
   fixedReferencesForContainerConsumerWorkerVersion,
   fixedReferencesForForwardFamilyWorkerVersion,
@@ -173,6 +177,10 @@ export {
   type V2PublicOnlyArtifactFetch,
 } from "./forms/public-https-artifact-source.ts";
 export { QUEUE_CONSUMER_FORM_URL } from "./forms/queue-consumer.ts";
+export {
+  createQueueConsumerForm,
+  V2_QUEUE_CONSUMER_BACKEND_ID,
+} from "./forms/queue-consumer-backend.ts";
 export {
   createQueueWorkerBindingAuthority,
   type QueueWorkerBindingClaim,
@@ -398,15 +406,7 @@ export {
   type V2WorkerVersionResolution,
   type V2WorkerVersionSnapshot,
 } from "./worker-publication-state.ts";
-export {
-  createAtLeastOnceQueueForm,
-  V2_QUEUE_BACKEND_ID,
-} from "./worker-queue-backend.ts";
-export {
-  createQueueConsumerForm,
-  V2_QUEUE_CONSUMER_BACKEND_ID,
-  type V2QueueConsumerCapability,
-} from "./worker-queue-consumer-backend.ts";
+export type { V2QueueConsumerCapability } from "./worker-queue-admission.ts";
 export {
   exactV2ResolvedServiceBindings,
   projectV2ResolvedServiceBindings,

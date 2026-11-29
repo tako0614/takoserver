@@ -15,7 +15,7 @@ import {
   WORKER_VERSION_FORM_URL,
 } from "./forms/worker-specs.ts";
 import type { V2Execution } from "./types.ts";
-import type { V2QueueConsumerCapability } from "./worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "./worker-queue-admission.ts";
 import { v2QueueBatchSQLiteSchemaReady } from "./worker-queue-schema.ts";
 
 export type {

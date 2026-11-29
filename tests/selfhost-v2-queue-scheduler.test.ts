@@ -11,7 +11,9 @@ import { createSelfhostV2QueueScheduler } from "../src/selfhost-v2-queue-schedul
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
+import { createAtLeastOnceQueueForm } from "../src/takoform-v2/forms/at-least-once-queue-backend.ts";
 import { QUEUE_CONSUMER_FORM_URL } from "../src/takoform-v2/forms/queue-consumer.ts";
+import { createQueueConsumerForm } from "../src/takoform-v2/forms/queue-consumer-backend.ts";
 import {
   MODULE_WORKER_FORM_URL,
   WORKER_DEPLOYMENT_FORM_URL,
@@ -19,11 +21,7 @@ import {
 } from "../src/takoform-v2/forms/worker-specs.ts";
 import type { V2Form } from "../src/takoform-v2/types.ts";
 import type { V2WorkerCurrentServingResolution } from "../src/takoform-v2/worker-publication-state.ts";
-import { createAtLeastOnceQueueForm } from "../src/takoform-v2/worker-queue-backend.ts";
-import {
-  createQueueConsumerForm,
-  type V2QueueConsumerCapability,
-} from "../src/takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-admission.ts";
 import {
   authorizeV2QueueBatchSend,
   createV2QueueDelivery,

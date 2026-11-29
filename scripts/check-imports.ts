@@ -159,6 +159,12 @@ const LAYERS: readonly Layer[] = [
     may: ["core", "v2-form"],
   },
   {
+    name: "v2-queue-manager",
+    match:
+      /^src\/takoform-v2\/(?:worker-queue-(?:admission|delivery|scheduler|schema)|forms\/(?:at-least-once-queue|queue-consumer)-backend)\.ts$/u,
+    may: ["core", "domain", "v2-contract", "v2-form", "v2-runtime", "v2-queue-manager"],
+  },
+  {
     name: "v2-form",
     match: /^src\/takoform-v2\/forms\/[^/]+\.ts$/u,
     may: ["core", "v2-contract", "v2-form"],
@@ -175,12 +181,6 @@ const LAYERS: readonly Layer[] = [
     name: "v2-queue-bridge",
     match: /^src\/takoform-v2\/worker-queue-settlement\.ts$/u,
     may: ["domain"],
-  },
-  {
-    name: "v2-queue-manager",
-    match:
-      /^src\/takoform-v2\/worker-queue-(?:admission|backend|consumer-backend|delivery|scheduler|schema)\.ts$/u,
-    may: ["core", "domain", "v2-contract", "v2-form", "v2-runtime", "v2-queue-manager"],
   },
   {
     name: "v2-workflow-manager",

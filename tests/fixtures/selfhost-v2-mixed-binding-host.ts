@@ -26,7 +26,7 @@ import { OBJECT_BUCKET_FORM_URL } from "../../src/takoform-v2/forms/object-bucke
 import { createObjectBucketForm } from "../../src/takoform-v2/forms/object-bucket-backend.ts";
 import { SQLITE_DATABASE_FORM_URL } from "../../src/takoform-v2/forms/sqlite-database.ts";
 import { createSQLiteDatabaseForm } from "../../src/takoform-v2/forms/sqlite-database-backend.ts";
-import type { V2QueueConsumerCapability } from "../../src/takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "../../src/takoform-v2/worker-queue-admission.ts";
 import { WorkerdWorkerRuntimeOwnerError } from "../../src/workerd-worker-runtime-owner.ts";
 
 const [

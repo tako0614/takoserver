@@ -4,7 +4,7 @@ import type {
   createV2WorkerPublicationState,
   V2WorkerCurrentServingResolution,
 } from "./takoform-v2/worker-publication-state.ts";
-import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-admission.ts";
 import type { WorkerdWorkerRuntimeOwner } from "./workerd-worker-runtime-owner.ts";
 
 type PublicationState = Pick<

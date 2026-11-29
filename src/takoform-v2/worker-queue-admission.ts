@@ -8,6 +8,7 @@ import {
   WORKER_VERSION_FORM_URL,
 } from "./forms/worker-specs.ts";
 import type { V2AdmissionPredicate } from "./types.ts";
+import type { V2WorkerCurrentServingResolution } from "./worker-publication-state.ts";
 
 export interface V2InspectedQueueServingCapability {
   /** The owner confirms SQL current serving and actual boot-inspected queue exports. */
@@ -31,6 +32,16 @@ export interface V2InspectedQueueServingCapability {
       }
     | { readonly kind: "unknown" }
   >;
+}
+
+/** Privileged owner supplies the canonical current SQL + held-byte publication proof. */
+export interface V2QueueConsumerCapability extends V2InspectedQueueServingCapability {
+  observeCurrentServing(input: {
+    readonly workerUid: string;
+    readonly principal: string;
+    readonly space: string;
+    readonly targetKey: string;
+  }): Promise<V2WorkerCurrentServingResolution>;
 }
 
 const UID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;

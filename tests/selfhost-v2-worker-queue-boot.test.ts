@@ -14,16 +14,16 @@ import { createSelfhostV2WorkerComposition } from "../src/selfhost-v2-worker-com
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { InMemoryTakoformResourceDriver } from "../src/takoform/memory-driver.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
+import { createAtLeastOnceQueueForm } from "../src/takoform-v2/forms/at-least-once-queue-backend.ts";
 import { QUEUE_CONSUMER_FORM_URL } from "../src/takoform-v2/forms/queue-consumer.ts";
+import { createQueueConsumerForm } from "../src/takoform-v2/forms/queue-consumer-backend.ts";
 import { WORKER_BUNDLE_FORM_URL } from "../src/takoform-v2/forms/worker-bundle.ts";
 import {
   MODULE_WORKER_FORM_URL,
   WORKER_DEPLOYMENT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { createAtLeastOnceQueueForm } from "../src/takoform-v2/worker-queue-backend.ts";
-import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-consumer-backend.ts";
-import { createQueueConsumerForm } from "../src/takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-admission.ts";
 import { v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
 import type { WorkerdWorkerRuntimeOwner } from "../src/workerd-worker-runtime-owner.ts";

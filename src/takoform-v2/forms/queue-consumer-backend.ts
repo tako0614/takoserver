@@ -1,30 +1,30 @@
-import type { Sql } from "../ports.ts";
-import { createQueueCustody } from "../queue-custody.ts";
-import {
-  AT_LEAST_ONCE_QUEUE_FORM_URL,
-  type AtLeastOnceQueueSpec,
-  parseAtLeastOnceQueueSpec,
-} from "./forms/at-least-once-queue.ts";
-import {
-  parseQueueConsumerSpec,
-  QUEUE_CONSUMER_FORM_URL,
-  type QueueConsumerSpec,
-  queueConsumerReferences,
-  validateQueueConsumerUpdate,
-} from "./forms/queue-consumer.ts";
-import type { V2BackendResult, V2Execution, V2Form } from "./types.ts";
-import type { V2WorkerCurrentServingResolution } from "./worker-publication-state.ts";
+import type { Sql } from "../../ports.ts";
+import { createQueueCustody } from "../../queue-custody.ts";
+import type { V2BackendResult, V2Execution, V2Form } from "../types.ts";
+import type { V2WorkerCurrentServingResolution } from "../worker-publication-state.ts";
 import {
   prepareV2QueueConsumerAdmission,
-  type V2InspectedQueueServingCapability,
-} from "./worker-queue-admission.ts";
+  type V2QueueConsumerCapability,
+} from "../worker-queue-admission.ts";
 import {
   ownsV2QueueClaim,
   snapshotV2QueueClaim,
   V2_QUEUE_CLAIM_SQL,
   v2QueueClaimParams,
   v2QueueId,
-} from "./worker-queue-delivery.ts";
+} from "../worker-queue-delivery.ts";
+import {
+  AT_LEAST_ONCE_QUEUE_FORM_URL,
+  type AtLeastOnceQueueSpec,
+  parseAtLeastOnceQueueSpec,
+} from "./at-least-once-queue.ts";
+import {
+  parseQueueConsumerSpec,
+  QUEUE_CONSUMER_FORM_URL,
+  type QueueConsumerSpec,
+  queueConsumerReferences,
+  validateQueueConsumerUpdate,
+} from "./queue-consumer.ts";
 
 export const V2_QUEUE_CONSUMER_BACKEND_ID = "selfhost-v2-queue-consumer-sql-v1";
 const UNKNOWN: V2BackendResult = {
@@ -32,16 +32,6 @@ const UNKNOWN: V2BackendResult = {
   code: "attachment_unconfirmed",
   message: "The Queue attachment is not yet confirmed",
 };
-
-/** Privileged owner supplies the canonical current SQL + held-byte publication proof. */
-export interface V2QueueConsumerCapability extends V2InspectedQueueServingCapability {
-  observeCurrentServing(input: {
-    readonly workerUid: string;
-    readonly principal: string;
-    readonly space: string;
-    readonly targetKey: string;
-  }): Promise<V2WorkerCurrentServingResolution>;
-}
 
 interface QueueTarget {
   readonly queueId: string;

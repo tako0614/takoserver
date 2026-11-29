@@ -9,12 +9,12 @@ import { createSelfhostV2QueueProducerBroker } from "../src/providers/selfhost-v
 import { createQueueCustody } from "../src/queue-custody.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
+import { V2_QUEUE_BACKEND_ID } from "../src/takoform-v2/forms/at-least-once-queue-backend.ts";
 import { createQueueWorkerBindingAuthority } from "../src/takoform-v2/forms/queue-worker-binding-authority.ts";
 import {
   MODULE_WORKER_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { V2_QUEUE_BACKEND_ID } from "../src/takoform-v2/worker-queue-backend.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
 import { createWorkerdRuntime } from "../src/workerd-runtime.ts";
 import { compileWorkerdVersionGraph } from "../src/workerd-version-graph.ts";
