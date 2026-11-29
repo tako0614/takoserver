@@ -82,8 +82,8 @@ import type {
   WorkerClassRuntimeContract,
   WorkflowResourceGraph,
 } from "../worker-class-runtime-port.ts";
+import { internalHostname } from "../workerd-routing.ts";
 import {
-  internalHostname,
   readWorkerdActiveDeployment,
   type WorkerdActiveDeployment,
   type WorkerdDeploymentPublication,
