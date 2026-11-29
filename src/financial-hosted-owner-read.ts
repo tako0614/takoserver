@@ -1,10 +1,6 @@
 import { type Accounts, AuthError } from "./auth.ts";
+import { invokeCaptured } from "./financial-hosted-captured-method.ts";
 import { type SharedAuthSession, SharedAuthSessionError } from "./shared-auth-session.ts";
-
-type Callable = (...args: never[]) => unknown;
-type Context = NonNullable<Awaited<ReturnType<SharedAuthSession["authenticate"]>>>;
-type Observation = Awaited<ReturnType<SharedAuthSession["observeFinalWorkspaceOrganization"]>>;
-type Selection = ReturnType<SharedAuthSession["finalSessionSelection"]>;
 
 /** Human ownership coordinates from the actual Server Shared RP selection. */
 export interface FinancialHostedOwnerReadScope {
@@ -25,11 +21,14 @@ function unavailable(): never {
   throw new FinancialHostedOwnerReadUnavailable();
 }
 
-function ownMethod(receiver: object, name: string): Callable {
+function ownMethod<Receiver extends object, Name extends keyof Receiver>(
+  receiver: Receiver,
+  name: Name,
+): Receiver[Name] {
   const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
   if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
     unavailable();
-  return descriptor.value;
+  return descriptor.value as Receiver[Name];
 }
 
 function hasNamedCookie(request: Request, name: string): boolean {
@@ -47,11 +46,11 @@ interface Held {
   readonly sharedAuth: SharedAuthSession;
   readonly accounts: Accounts;
   readonly consoleOrigin: string;
-  readonly authenticate: Callable;
-  readonly observe: Callable;
-  readonly selection: Callable;
-  readonly principal: Callable;
-  readonly requireOwner: Callable;
+  readonly authenticate: SharedAuthSession["authenticate"];
+  readonly observe: SharedAuthSession["observeFinalWorkspaceOrganization"];
+  readonly selection: SharedAuthSession["finalSessionSelection"];
+  readonly principal: Accounts["principal"];
+  readonly requireOwner: Accounts["requireOwner"];
   readonly initial: Readonly<{
     accountId: string;
     principalId: string;
@@ -187,12 +186,12 @@ class OwnerRead implements FinancialHostedOwnerRead {
       if (held.scope && !sameScope(held.scope, requested)) unavailable();
       held.scope ??= requested;
       assertSource(held);
-      const observed = (await Reflect.apply(held.observe, held.sharedAuth, [
+      const observed = await invokeCaptured(held.observe, held.sharedAuth, [
         held.request,
         requested.workspaceId,
-      ])) as Observation;
+      ]);
       assertSource(held);
-      const selected = Reflect.apply(held.selection, held.sharedAuth, [observed]) as Selection;
+      const selected = invokeCaptured(held.selection, held.sharedAuth, [observed]);
       const initial = held.initial;
       if (
         !observed ||
@@ -216,10 +215,10 @@ class OwnerRead implements FinancialHostedOwnerRead {
       )
         unavailable();
       assertSource(held);
-      const principal = await Reflect.apply(held.principal, held.accounts, [selected.principalId]);
+      const principal = await invokeCaptured(held.principal, held.accounts, [selected.principalId]);
       assertSource(held);
       if (!principal || principal.id !== selected.principalId) unavailable();
-      const org = await Reflect.apply(held.requireOwner, held.accounts, [
+      const org = await invokeCaptured(held.requireOwner, held.accounts, [
         observed.actor,
         requested.organizationId,
       ]);
@@ -274,9 +273,7 @@ export async function createFinancialHostedOwnerRead(input: {
       ...methods,
     };
     assertSource(source);
-    const context = (await Reflect.apply(methods.authenticate, sharedAuth, [
-      request,
-    ])) as Context | null;
+    const context = await invokeCaptured(methods.authenticate, sharedAuth, [request]);
     assertSource(source);
     if (context?.actor.kind !== "session") throw new AuthError("unauthenticated");
     const initial = Object.freeze({

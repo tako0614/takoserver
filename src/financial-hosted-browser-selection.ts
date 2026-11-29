@@ -8,17 +8,13 @@ import {
   parseHostedBrowserBillingScope,
   sameHostedBrowserBillingScope,
 } from "./financial-hosted-browser-continuation.ts";
+import { invokeCaptured } from "./financial-hosted-captured-method.ts";
 import { MAX_JSON_REQUEST_BODY_BYTES, readBoundedRequestBody } from "./request-body.ts";
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import type { SharedAuthSession } from "./shared-auth-session.ts";
 import { parseStrictJson } from "./strict-json.ts";
 import type { SubscriptionPayments } from "./stripe-billing.ts";
 
-type Callable = (...args: never[]) => unknown;
-type Context = NonNullable<Awaited<ReturnType<SharedAuthSession["authenticate"]>>>;
-type Final = NonNullable<
-  Awaited<ReturnType<SharedAuthSession["observeFinalWorkspaceOrganization"]>>
->;
 type Selection = NonNullable<ReturnType<SharedAuthSession["finalSessionSelection"]>>;
 
 export class FinancialHostedBrowserSelectionUnavailable extends Error {
@@ -32,11 +28,14 @@ function unavailable(): never {
   throw new FinancialHostedBrowserSelectionUnavailable();
 }
 
-function ownMethod(receiver: object, name: string): Callable {
+function ownMethod<Receiver extends object, Name extends keyof Receiver>(
+  receiver: Receiver,
+  name: Name,
+): Receiver[Name] {
   const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
   if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
     unavailable();
-  return descriptor.value;
+  return descriptor.value as Receiver[Name];
 }
 
 interface Held {
@@ -49,13 +48,13 @@ interface Held {
   readonly sharedAuth: SharedAuthSession;
   readonly accounts: Accounts;
   readonly consoleOrigin: string;
-  readonly authenticate: Callable;
-  readonly observe: Callable;
-  readonly selection: Callable;
-  readonly principal: Callable;
-  readonly requireOwner: Callable;
+  readonly authenticate: SharedAuthSession["authenticate"];
+  readonly observe: SharedAuthSession["observeFinalWorkspaceOrganization"];
+  readonly selection: SharedAuthSession["finalSessionSelection"];
+  readonly principal: Accounts["principal"];
+  readonly requireOwner: Accounts["requireOwner"];
   readonly subscriptions: SubscriptionPayments | undefined;
-  readonly subscriptionRead: Callable | undefined;
+  readonly subscriptionRead: SubscriptionPayments["read"] | undefined;
   readonly planTableSnapshot: string | undefined;
   readonly checkout: Checkout | undefined;
   readonly boundsSnapshot: string | undefined;
@@ -179,16 +178,14 @@ async function currentOwner(
   before?: { readonly selected: Selection; readonly principal: Principal },
 ): Promise<{ readonly selected: Selection; readonly principal: Principal }> {
   assertRequest(held);
-  const initial = (await Reflect.apply(held.authenticate, held.sharedAuth, [
-    held.request,
-  ])) as Context | null;
+  const initial = await invokeCaptured(held.authenticate, held.sharedAuth, [held.request]);
   assertRequest(held);
-  const observed = (await Reflect.apply(held.observe, held.sharedAuth, [
+  const observed = await invokeCaptured(held.observe, held.sharedAuth, [
     held.request,
     held.scope.workspaceId,
-  ])) as Final | null;
+  ]);
   assertRequest(held);
-  const selected = Reflect.apply(held.selection, held.sharedAuth, [observed]) as Selection | null;
+  const selected = invokeCaptured(held.selection, held.sharedAuth, [observed]);
   if (
     !initial ||
     !observed ||
@@ -214,9 +211,7 @@ async function currentOwner(
     (before && !sameIdentity(selected, before.selected))
   )
     unavailable();
-  const principal = (await Reflect.apply(held.principal, held.accounts, [
-    selected.principalId,
-  ])) as Principal | null;
+  const principal = await invokeCaptured(held.principal, held.accounts, [selected.principalId]);
   assertRequest(held);
   if (
     !principal ||
@@ -225,7 +220,7 @@ async function currentOwner(
     (before && !samePrincipal(principal, before.principal))
   )
     unavailable();
-  const organization = await Reflect.apply(held.requireOwner, held.accounts, [
+  const organization = await invokeCaptured(held.requireOwner, held.accounts, [
     observed.actor,
     held.scope.organizationId,
   ]);
@@ -248,7 +243,7 @@ async function readCurrent(held: Held): Promise<HostedBrowserBillingCurrentSelec
   if (held.choice.kind === "cancel" || held.choice.kind === "change-plan") {
     if (!held.subscriptions || !held.subscriptionRead) unavailable();
     target = currentTarget(
-      await Reflect.apply(held.subscriptionRead, held.subscriptions, [held.scope.organizationId]),
+      await invokeCaptured(held.subscriptionRead, held.subscriptions, [held.scope.organizationId]),
       held.scope.organizationId,
     );
     assertRequest(held);

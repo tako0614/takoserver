@@ -1,4 +1,5 @@
 import type { Accounts, Principal } from "./auth.ts";
+import { invokeCaptured } from "./financial-hosted-captured-method.ts";
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import type { createSharedAuthSession } from "./shared-auth-session.ts";
 import {
@@ -7,11 +8,7 @@ import {
 } from "./shared-financial-action.ts";
 
 type SharedAuthSession = ReturnType<typeof createSharedAuthSession>;
-type Context = NonNullable<
-  Awaited<ReturnType<SharedAuthSession["observeFinalWorkspaceOrganization"]>>
->;
 type Selection = NonNullable<ReturnType<SharedAuthSession["finalSessionSelection"]>>;
-type Callable = (...args: never[]) => unknown;
 
 /** Confirmed request DATA. The caller must separately establish its Financial original. */
 export interface FinancialHostedBrowserRequestOriginal {
@@ -33,11 +30,14 @@ function unavailable(): never {
   throw new FinancialHostedBrowserRequestUnavailable();
 }
 
-function ownMethod(receiver: object, name: string): Callable {
+function ownMethod<Receiver extends object, Name extends keyof Receiver>(
+  receiver: Receiver,
+  name: Name,
+): Receiver[Name] {
   const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
   if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
     unavailable();
-  return descriptor.value;
+  return descriptor.value as Receiver[Name];
 }
 
 function text(value: unknown): string {
@@ -87,11 +87,11 @@ interface Held {
   readonly sharedAuth: SharedAuthSession;
   readonly accounts: Accounts;
   readonly consoleOrigin: string;
-  readonly observe: Callable;
-  readonly authenticate: Callable;
-  readonly selection: Callable;
-  readonly principal: Callable;
-  readonly requireOwner: Callable;
+  readonly observe: SharedAuthSession["observeFinalWorkspaceOrganization"];
+  readonly authenticate: SharedAuthSession["authenticate"];
+  readonly selection: SharedAuthSession["finalSessionSelection"];
+  readonly principal: Accounts["principal"];
+  readonly requireOwner: Accounts["requireOwner"];
   readonly first: Selection;
   readonly principalRow: Principal;
   active: boolean;
@@ -166,18 +166,18 @@ function samePrincipal(a: Principal, b: Principal): boolean {
 
 async function readCurrent(held: Held): Promise<{ selection: Selection; principal: Principal }> {
   assertRequest(held);
-  const observed = (await Reflect.apply(held.observe, held.sharedAuth, [
+  const observed = await invokeCaptured(held.observe, held.sharedAuth, [
     held.request,
     held.original.workspaceId,
-  ])) as Context | null;
+  ]);
   assertRequest(held);
   if (!observed) unavailable();
-  const selected = Reflect.apply(held.selection, held.sharedAuth, [observed]) as Selection | null;
+  const selected = invokeCaptured(held.selection, held.sharedAuth, [observed]);
   if (!selected) unavailable();
-  const authenticated = (await Reflect.apply(held.authenticate, held.sharedAuth, [
+  const authenticated = await invokeCaptured(held.authenticate, held.sharedAuth, [
     held.request,
     held.original.workspaceId,
-  ])) as Awaited<ReturnType<SharedAuthSession["authenticate"]>>;
+  ]);
   assertRequest(held);
   if (
     !authenticated ||
@@ -204,9 +204,7 @@ async function readCurrent(held: Held): Promise<{ selection: Selection; principa
     (held.first && !sameIdentity(selected, held.first))
   )
     unavailable();
-  const principal = (await Reflect.apply(held.principal, held.accounts, [
-    selected.principalId,
-  ])) as Principal | null;
+  const principal = await invokeCaptured(held.principal, held.accounts, [selected.principalId]);
   assertRequest(held);
   if (
     !principal ||
@@ -214,7 +212,7 @@ async function readCurrent(held: Held): Promise<{ selection: Selection; principa
     (held.principalRow && !samePrincipal(principal, held.principalRow))
   )
     unavailable();
-  const organization = await Reflect.apply(held.requireOwner, held.accounts, [
+  const organization = await invokeCaptured(held.requireOwner, held.accounts, [
     observed.actor,
     held.original.action.organizationId,
   ]);
