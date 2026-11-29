@@ -932,6 +932,7 @@ describe("split Takoserver Worker surfaces", () => {
     expect(
       authoritySensitiveWorkerPaths([
         "src/auth.ts",
+        "src/app-maintenance.ts",
         "src/app.ts",
         "src/control.ts",
         "src/entry-cloudflare-worker.ts",
@@ -944,6 +945,7 @@ describe("split Takoserver Worker surfaces", () => {
       ]),
     ).toEqual([
       "scripts/deploy/worker.ts",
+      "src/app-maintenance.ts",
       "src/app.ts",
       "src/auth.ts",
       "src/control.ts",

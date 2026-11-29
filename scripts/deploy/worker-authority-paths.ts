@@ -37,6 +37,7 @@ const NON_MODULE_AUTHORITY_PATHS = [
  * authority at all.
  */
 const DECLARED_AUTHORITY_MODULES = [
+  "src/app-maintenance.ts",
   "src/app.ts",
   "src/auth.ts",
   "src/control.ts",
