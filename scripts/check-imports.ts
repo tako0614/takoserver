@@ -632,6 +632,12 @@ const LAYERS: readonly Layer[] = [
     match: /^src\/worker-request-shared-principal-issuance\.ts$/u,
     may: ["core", "domain", "app"],
   },
+  {
+    // Retained Container Form selection is a pure snapshot over fixed Form URLs.
+    name: "app",
+    match: /^src\/worker-request-retained-container-form-selection\.ts$/u,
+    may: ["core"],
+  },
   // An entry chooses concrete implementations — that is its whole job. What it
   // may not do is reach something its host cannot support, which the
   // host-only ban below enforces per entry rather than by tier.

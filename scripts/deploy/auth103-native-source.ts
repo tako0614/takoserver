@@ -43,6 +43,7 @@ const requiredSourcePaths = Object.freeze([
   "src/entry-cloudflare-worker.ts",
   "src/entry-worker.ts",
   "src/worker-request-composition.ts",
+  "src/worker-request-retained-container-form-selection.ts",
   "src/money-cutover-sql.ts",
   "src/auth-authority-schema-plan.ts",
   "src/auth-principal-schema-plan.ts",
