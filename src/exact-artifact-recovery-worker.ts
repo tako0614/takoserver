@@ -21,7 +21,7 @@ import { createR2ObjectStore, type R2BucketLike } from "./objects-r2.ts";
 import { isPublicHostIdentity, type PublicHostIdentityRpc } from "./public-host-identity.ts";
 import { createD1Sql, type D1DatabaseLike } from "./sql-d1.ts";
 import { parseStrictJson } from "./strict-json.ts";
-import { createExactArtifactRecoveryCoordinator } from "./takoform/exact-artifact-recovery-coordinator.ts";
+import { createExactArtifactRecoveryCoordinator } from "./takoform/artifacts/exact-recovery-coordinator.ts";
 
 const MAX_LOST_ACK_BINDING_BYTES = 16 * 1_024;
 

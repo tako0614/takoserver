@@ -77,7 +77,7 @@ import { parseStrictJson } from "./strict-json.ts";
 import { assertStripeBillingSchema } from "./stripe-billing.ts";
 import { createStripeBillingClient } from "./stripe-billing-client.ts";
 import { assertStripeModeRealm, parseStripeMode } from "./stripe-mode-realm.ts";
-import { createTakoformArtifacts } from "./takoform/artifacts.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import { createTakoformStore } from "./takoform/store.ts";
 import { parseTakoformV2ApplicationConfig } from "./takoform-v2/config.ts";
 import type { V2HostAcceptance } from "./takoform-v2/host-acceptance.ts";

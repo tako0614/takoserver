@@ -283,7 +283,7 @@ describe("ObjectStore port", () => {
 
 describe("artifact paths", () => {
   test("accepts frozen artifact filenames but rejects dot-prefixed paths and traversal", async () => {
-    const { createTakoformArtifacts } = await import("../src/takoform/artifacts.ts");
+    const { createTakoformArtifacts } = await import("../src/takoform/artifacts/transport.ts");
     const { createEphemeralSql } = await import("../src/compat.ts");
     const { createMemoryObjectStore } = await import("../src/objects-mem.ts");
     const artifacts = createTakoformArtifacts({
@@ -333,7 +333,7 @@ describe("artifact paths", () => {
  */
 describe("static asset bundles", () => {
   test("commits an upload whose files were declared by path", async () => {
-    const { createTakoformArtifacts } = await import("../src/takoform/artifacts.ts");
+    const { createTakoformArtifacts } = await import("../src/takoform/artifacts/transport.ts");
     const { createEphemeralSql } = await import("../src/compat.ts");
     const store = createMemoryObjectStore();
     let issued = 0;

@@ -6,7 +6,7 @@ import { createStaticTestTakoformHost as createTakoformHost } from "./app.ts";
 import { migrateSqlite } from "./migrate-sqlite.ts";
 import { createMemoryObjectStore } from "./objects-mem.ts";
 import { createSqliteSql } from "./sql-sqlite.ts";
-import { createTakoformArtifacts } from "./takoform/artifacts.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import {
   createStableLocalWorkerComposition,
   loadProviderEraTestCatalog,

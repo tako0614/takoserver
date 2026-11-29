@@ -3,7 +3,7 @@ import {
   requireWorkflowResourceDeletionContribution,
   type WorkflowResourceDeletionContribution,
 } from "../workflow-resource-lifecycle.ts";
-import { createTakoformArtifacts, type TakoformArtifactTransport } from "./artifacts.ts";
+import { createTakoformArtifacts, type TakoformArtifactTransport } from "./artifacts/transport.ts";
 import { installedBindings } from "./bindings.ts";
 import { createTakoformEngine } from "./engine.ts";
 import { installedForms } from "./forms.ts";

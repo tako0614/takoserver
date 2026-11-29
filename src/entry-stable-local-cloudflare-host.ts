@@ -24,7 +24,7 @@ import {
   type TakoformApplySelectionDeployment,
   type TakoformApplySelectionRelation,
 } from "./takoform/apply-selection.ts";
-import { createTakoformArtifacts } from "./takoform/artifacts.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import type {
   InstalledTakoformForm,
   TakoformDriverRelation,

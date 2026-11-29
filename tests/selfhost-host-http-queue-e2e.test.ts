@@ -22,7 +22,7 @@ import {
   createSelfhostCronOwnerReader,
   createStandaloneProviderComposition,
 } from "../src/standalone-provider-composition.ts";
-import { createTakoformArtifacts } from "../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../src/takoform/current-candidates.ts";
 import type { TakoformV1Alpha3FormRef as FormRef } from "../src/takoform/types.ts";
 import { createWorkerdRuntime } from "../src/workerd-runtime.ts";

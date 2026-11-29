@@ -2,15 +2,15 @@ import {
   ARTIFACT_BLOB_OBJECT_PREFIX,
   artifactBlobDigestFromKey,
   artifactBlobObjectKey,
-} from "../artifact-blob-key.ts";
-import { bytesDigest } from "../json.ts";
-import type { Clock, ObjectStoreAccess, Row, Sql, SqlStatement, SqlWrite } from "../ports.ts";
-import { SqlError } from "../ports.ts";
+} from "../../artifact-blob-key.ts";
+import { bytesDigest } from "../../json.ts";
+import type { Clock, ObjectStoreAccess, Row, Sql, SqlStatement, SqlWrite } from "../../ports.ts";
+import { SqlError } from "../../ports.ts";
 import {
   ARTIFACT_BLOB_IO_LEASE_MILLISECONDS,
   commitArtifactBlobWrite,
   expiredArtifactBlobWrites,
-} from "./artifact-blob-io.ts";
+} from "./blob-io.ts";
 
 const MAXIMUM_SWEEP_LIMIT = 64;
 const CANDIDATE_QUARANTINE_MILLISECONDS = 60 * 60_000;

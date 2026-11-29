@@ -1604,11 +1604,15 @@ if (existsSync("src/entry-form-authority-worker.ts")) {
 // ---------------------------------------------------------------------------
 
 const EXACT_RECOVERY_ENTRY = "src/entry-exact-artifact-recovery-worker.ts";
+const EXACT_RECOVERY_IMPLEMENTATION = [
+  "src/takoform/artifacts/exact-recovery-coordinator.ts",
+  "src/takoform/artifacts/exact-recovery-prepare.ts",
+];
 const EXACT_RECOVERY_PRIVATE_MODULES = [
   "src/artifact-recovery.ts",
   "src/artifact-recovery-owner-gc.ts",
   "src/exact-artifact-recovery-worker.ts",
-  "src/takoform/exact-artifact-recovery-coordinator.ts",
+  ...EXACT_RECOVERY_IMPLEMENTATION,
 ];
 for (const entry of PUBLIC_READER_ENTRIES.filter(existsSync)) {
   const reachable = reachableFrom([entry]);
@@ -1625,7 +1629,7 @@ for (const entry of FORM_AUTHORITY_OPERATOR_GATEWAY_ENTRIES.filter(existsSync)) 
     "src/sql-d1.ts",
     "src/objects-r2.ts",
     "src/exact-artifact-recovery-worker.ts",
-    "src/takoform/exact-artifact-recovery-coordinator.ts",
+    ...EXACT_RECOVERY_IMPLEMENTATION,
   ]) {
     if (reachable.has(forbidden)) {
       violations.push(`${entry} transitively imports forbidden recovery authority ${forbidden}`);
@@ -1635,11 +1639,7 @@ for (const entry of FORM_AUTHORITY_OPERATOR_GATEWAY_ENTRIES.filter(existsSync)) 
 
 if (existsSync(EXACT_RECOVERY_ENTRY)) {
   const reachable = reachableFrom([EXACT_RECOVERY_ENTRY]);
-  for (const required of [
-    "src/sql-d1.ts",
-    "src/objects-r2.ts",
-    "src/takoform/exact-artifact-recovery-coordinator.ts",
-  ]) {
+  for (const required of ["src/sql-d1.ts", "src/objects-r2.ts", ...EXACT_RECOVERY_IMPLEMENTATION]) {
     if (!reachable.has(required)) {
       violations.push(`${EXACT_RECOVERY_ENTRY} does not reach required ${required}`);
     }

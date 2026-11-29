@@ -13,7 +13,7 @@ import { createSqliteSql } from "../src/sql-sqlite.ts";
 import type {
   TakoformArtifactManifest,
   TakoformArtifactTransport,
-} from "../src/takoform/artifacts.ts";
+} from "../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../src/takoform/current-candidates.ts";
 import { InMemoryTakoformResourceDriver } from "../src/takoform/memory-driver.ts";
 import type {

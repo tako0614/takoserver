@@ -281,7 +281,7 @@ export {
   sharedAppStagingNameFromHost,
 } from "./shared-app-name.ts";
 export { createD1Sql } from "./sql-d1.ts";
-export { createTakoformArtifacts } from "./takoform/artifacts.ts";
+export { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 export { currentTakoformCandidates } from "./takoform/current-candidates.ts";
 export {
   forwardTakoformCandidates,

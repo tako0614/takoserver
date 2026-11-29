@@ -2,7 +2,7 @@ import { type App, type AppPorts, buildApp } from "../../src/app.ts";
 import { createEphemeralSql } from "../../src/compat.ts";
 import { createMemoryObjectStore } from "../../src/objects-mem.ts";
 import type { ObjectStoreAccess, Sql } from "../../src/ports.ts";
-import { createTakoformArtifacts } from "../../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../../src/takoform/artifacts/transport.ts";
 import { installedBindings } from "../../src/takoform/bindings.ts";
 import { createTakoformEngine } from "../../src/takoform/engine.ts";
 import { installedForms } from "../../src/takoform/forms.ts";

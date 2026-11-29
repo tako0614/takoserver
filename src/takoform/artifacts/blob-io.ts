@@ -1,6 +1,6 @@
-import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
-import type { Clock, Row, Sql, SqlStatement, StoredObject } from "../ports.ts";
-import { SqlError } from "../ports.ts";
+import { artifactBlobObjectKey } from "../../artifact-blob-key.ts";
+import type { Clock, Row, Sql, SqlStatement, StoredObject } from "../../ports.ts";
+import { SqlError } from "../../ports.ts";
 
 export const ARTIFACT_BLOB_IO_LEASE_MILLISECONDS = 5 * 60_000;
 

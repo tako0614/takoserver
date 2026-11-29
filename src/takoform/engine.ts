@@ -21,7 +21,7 @@ import {
   assertAcceptedAuthorityGrant,
 } from "./accepted-authority.ts";
 import type { TakoformApplySelection } from "./apply-selection.ts";
-import type { TakoformArtifactManifest } from "./artifacts.ts";
+import type { TakoformArtifactManifest } from "./artifacts/transport.ts";
 import { type BindingRegistry, installedBindings } from "./bindings.ts";
 import { createResourceDependencySet, type ResourceDependencySet } from "./dependency-fence.ts";
 import { canonicalizeEdgeSpec } from "./edge-semantics.ts";

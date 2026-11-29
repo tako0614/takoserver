@@ -1,17 +1,17 @@
-import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
-import { bytesDigest, canonicalDigest } from "../json.ts";
-import type { Clock, ObjectStoreAccess, Sql, SqlStatement } from "../ports.ts";
-import { SqlError } from "../ports.ts";
-import { readBoundedRequestBody } from "../request-body.ts";
-import { parseStrictJson, StrictJsonError } from "../strict-json.ts";
-import { admitArtifactBlobWrite, commitArtifactBlobWrite } from "./artifact-blob-io.ts";
+import { artifactBlobObjectKey } from "../../artifact-blob-key.ts";
+import { bytesDigest, canonicalDigest } from "../../json.ts";
+import type { Clock, ObjectStoreAccess, Sql, SqlStatement } from "../../ports.ts";
+import { SqlError } from "../../ports.ts";
+import { readBoundedRequestBody } from "../../request-body.ts";
+import { parseStrictJson, StrictJsonError } from "../../strict-json.ts";
 import {
   MAXIMUM_REQUEST_BODY_BYTES,
   TAKOFORM_MAXIMUM_FILE_BUNDLE_FILES,
   TAKOFORM_MAXIMUM_STATIC_ASSET_BUNDLE_BYTES,
   TAKOFORM_MAXIMUM_WORKER_BUNDLE_BYTES,
   TAKOFORM_MAXIMUM_WORKER_BUNDLE_MODULES,
-} from "./limits.ts";
+} from "../limits.ts";
+import { admitArtifactBlobWrite, commitArtifactBlobWrite } from "./blob-io.ts";
 
 /**
  * Tenant-held, content-addressed artifacts.

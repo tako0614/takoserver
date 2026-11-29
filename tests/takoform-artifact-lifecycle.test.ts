@@ -6,12 +6,12 @@ import type { FundingSettlementVerifier } from "../src/ledger.ts";
 import { createMemoryObjectStore } from "../src/objects-mem.ts";
 import { createR2HttpObjectStore } from "../src/objects-r2-http.ts";
 import type { ObjectStoreAccess, Sql } from "../src/ports.ts";
-import { createTakoformArtifactReconciler } from "../src/takoform/artifact-reconciler.ts";
+import { createTakoformArtifactReconciler } from "../src/takoform/artifacts/reconciler.ts";
 import {
   createTakoformArtifacts,
   type TakoformArtifactManifest,
   type TakoformArtifactPrincipal,
-} from "../src/takoform/artifacts.ts";
+} from "../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../src/takoform/current-candidates.ts";
 import { formSupportProfile } from "../src/takoform/forms.ts";
 import { InMemoryTakoformResourceDriver } from "../src/takoform/memory-driver.ts";

@@ -69,8 +69,11 @@ import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import {
   type ArtifactReconciler,
   createTakoformArtifactReconciler,
-} from "./takoform/artifact-reconciler.ts";
-import { createTakoformArtifacts, type TakoformArtifactTransport } from "./takoform/artifacts.ts";
+} from "./takoform/artifacts/reconciler.ts";
+import {
+  createTakoformArtifacts,
+  type TakoformArtifactTransport,
+} from "./takoform/artifacts/transport.ts";
 import { installedBindings } from "./takoform/bindings.ts";
 import { createTakoformEngine } from "./takoform/engine.ts";
 import { installedForms, sameFormRef } from "./takoform/forms.ts";

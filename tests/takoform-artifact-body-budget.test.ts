@@ -6,7 +6,7 @@ import {
   ArtifactInputError,
   createTakoformArtifacts,
   type TakoformArtifactPrincipal,
-} from "../src/takoform/artifacts.ts";
+} from "../src/takoform/artifacts/transport.ts";
 import { MAXIMUM_REQUEST_BODY_BYTES } from "../src/takoform/limits.ts";
 import { instrumentedBodyStream } from "./helpers/instrumented-body-stream.ts";
 

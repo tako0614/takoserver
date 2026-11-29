@@ -165,7 +165,7 @@ import { parseStrictJson } from "./strict-json.ts";
 import { assertStripeBillingSchema } from "./stripe-billing.ts";
 import { createStripeBillingClient } from "./stripe-billing-client.ts";
 import { assertStripeModeRealm, parseStripeMode } from "./stripe-mode-realm.ts";
-import { createTakoformArtifacts } from "./takoform/artifacts.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import { parseTakoformV2ApplicationConfig } from "./takoform-v2/config.ts";
 import { selectClosedGraphWorkerd } from "./workerd-artifact.ts";
 import { spawnWorkerdWithParentDeath, workerPortOwnership } from "./workerd-linux-process.ts";

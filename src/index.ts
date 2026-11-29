@@ -261,7 +261,7 @@ export {
 export { createD1Sql } from "./sql-d1.ts";
 export { createMemorySql, createSqliteSql } from "./sql-sqlite.ts";
 export { parseStrictJson, StrictJsonError } from "./strict-json.ts";
-export { createTakoformArtifacts } from "./takoform/artifacts.ts";
+export { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 export { InMemoryTakoformResourceDriver } from "./takoform/memory-driver.ts";
 export { stableProductionTakoformCatalog } from "./takoform/stable-production-catalog.ts";
 export { createTakoformStore } from "./takoform/store.ts";
