@@ -891,19 +891,25 @@ export function createTakoformStore(
   const now = (): number => clock().getTime();
 
   const readDeferredBy = async (
-    column: "replay_key",
-    value: string,
+    lookup: { replayKey: string } | { tenantId: string; principalId: string; id: string },
   ): Promise<DeferredOperationRecord | null> => {
+    const [predicate, parameters] =
+      "replayKey" in lookup
+        ? (["replay_key = ?", [lookup.replayKey]] as const)
+        : ([
+            "tenant_id = ? AND principal_id = ? AND id = ?",
+            [lookup.tenantId, lookup.principalId, lookup.id],
+          ] as const);
     const current = await sql.query(
       `SELECT * FROM ${DEFERRED_OPERATION_TABLE}
-       WHERE ${column} = ? AND (phase IN ('pending', 'committing') OR expires_at > ?) LIMIT 2`,
-      [value, now()],
+       WHERE ${predicate} AND (phase IN ('pending', 'committing') OR expires_at > ?) LIMIT 2`,
+      [...parameters, now()],
     );
     if (current.length > 1) throw new Error("deferred_operation_ambiguous");
     if (current[0]) return deferredOperation(current[0]);
     const legacy = await sql.query(
-      `SELECT * FROM ${LEGACY_DEFERRED_OPERATION_TABLE} WHERE ${column} = ? LIMIT 2`,
-      [value],
+      `SELECT * FROM ${LEGACY_DEFERRED_OPERATION_TABLE} WHERE ${predicate} LIMIT 2`,
+      parameters,
     );
     if (legacy.length > 1) throw new Error("legacy_deferred_operation_ambiguous");
     return legacy[0] ? deferredOperation(legacy[0]) : null;
@@ -3310,21 +3316,7 @@ export function createTakoformStore(
     },
 
     async readDeferredOperation(tenantId, principalId, id) {
-      const current = await sql.query(
-        `SELECT * FROM ${DEFERRED_OPERATION_TABLE}
-         WHERE tenant_id = ? AND principal_id = ? AND id = ?
-           AND (phase IN ('pending', 'committing') OR expires_at > ?) LIMIT 2`,
-        [tenantId, principalId, id, now()],
-      );
-      if (current.length > 1) throw new Error("deferred_operation_ambiguous");
-      if (current[0]) return deferredOperation(current[0]);
-      const legacy = await sql.query(
-        `SELECT * FROM ${LEGACY_DEFERRED_OPERATION_TABLE}
-         WHERE tenant_id = ? AND principal_id = ? AND id = ? LIMIT 2`,
-        [tenantId, principalId, id],
-      );
-      if (legacy.length > 1) throw new Error("legacy_deferred_operation_ambiguous");
-      return legacy[0] ? deferredOperation(legacy[0]) : null;
+      return await readDeferredBy({ tenantId, principalId, id });
     },
 
     async deferredOperationExists(id) {
@@ -3340,7 +3332,7 @@ export function createTakoformStore(
     },
 
     async readDeferredOperationByReplay(replayKey) {
-      return await readDeferredBy("replay_key", replayKey);
+      return await readDeferredBy({ replayKey });
     },
 
     async retireDeferredOperation(id, replayKey) {
