@@ -579,7 +579,7 @@ export function createTakoformRoutes(options: CreateTakoformRoutesOptions): Tako
       }
       if (result.kind !== "prepared") throw new TakoformHostError();
       return Response.json({
-        resource: renderedResource(result.resource, configuration.omitObservedStatus),
+        resource: portableResourceView(result.resource, configuration.omitObservedStatus),
         review: result.review,
       });
     }
@@ -601,7 +601,10 @@ export function createTakoformRoutes(options: CreateTakoformRoutesOptions): Tako
         // so it is reproduced rather than tidied away.
         const result = await engine.observe(context, path);
         if (result.kind !== "resource") throw new TakoformHostError();
-        const resourceView = renderedResource(result.resource, configuration.omitObservedStatus);
+        const resourceView = portableResourceView(
+          result.resource,
+          configuration.omitObservedStatus,
+        );
         return Response.json(
           { resource: resourceView },
           { status: result.status, headers: etag(resourceView) },
@@ -976,7 +979,7 @@ async function provisionRoute(
     }
     if (result.kind !== "prepared") throw new TakoformHostError();
     return Response.json({
-      resource: renderedResource(result.resource),
+      resource: portableResourceView(result.resource),
       review: result.review,
     });
   }
@@ -1046,16 +1049,14 @@ function shaped(
   throw new TakoformHostError();
 }
 
-function operationView(record: OperationRecord, omitObservedStatus = false): JsonObject {
+function operationView(record: OperationRecord, omitObservedStatus = false) {
   return {
     id: record.id,
     operation: record.operation,
     state: record.state,
     createdAt: record.createdAt,
     ...(record.resource
-      ? {
-          resource: renderedResource(record.resource, omitObservedStatus) as unknown as JsonObject,
-        }
+      ? { resource: portableResourceView(record.resource, omitObservedStatus) }
       : {}),
   };
 }
@@ -1114,18 +1115,6 @@ async function availabilityOf(
         form,
       })
     : { executable: true, activated: true, availableToPrincipal: true };
-}
-
-function renderedResource<
-  T extends {
-    readonly form: {
-      readonly formRef: unknown;
-      readonly implementationDigest?: string;
-    };
-    readonly status?: { readonly observed?: JsonObject };
-  },
->(resource: T, omitObservedStatus = false): T {
-  return portableResourceView(resource, omitObservedStatus);
 }
 
 /**
