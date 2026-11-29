@@ -1,7 +1,7 @@
 // Native local proof: real entry-bun processes and SQLite, loopback fake Stripe,
 // and only the production payment-reconcile interval shortened by a preload.
 // This does not qualify the five-minute cadence, real Stripe, or Cloud deployment.
-import { Database } from "bun:sqlite";
+import { Database, SQLiteError } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -553,11 +553,49 @@ function intentState(root: string, table: "checkout" | "cancellation", id: strin
 async function until(probe: () => boolean | Promise<boolean>, description: string) {
   const deadline = Date.now() + 12_000;
   while (Date.now() < deadline) {
-    if (await probe()) return;
+    try {
+      if (await probe()) return;
+    } catch (error) {
+      if (!(error instanceof SQLiteError && error.code === "SQLITE_BUSY")) throw error;
+    }
     await Bun.sleep(50);
   }
   throw new Error(`timed out waiting for ${description}`);
 }
+
+test("bounded observation retries a transient SQLite lock and surfaces other failures", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sqlite-poll-lock-"));
+  const path = join(root, "control.sqlite");
+  const writer = new Database(path);
+  writer.exec("CREATE TABLE probe (state TEXT); INSERT INTO probe VALUES ('ready')");
+  const reader = new Database(path, { readonly: true });
+  reader.exec("PRAGMA busy_timeout = 0");
+  writer.exec("BEGIN EXCLUSIVE");
+  let attempts = 0;
+  try {
+    await until(() => {
+      attempts++;
+      try {
+        return (
+          (reader.query("SELECT state FROM probe").get() as { state: string }).state === "ready"
+        );
+      } catch (error) {
+        writer.exec("ROLLBACK");
+        throw error;
+      }
+    }, "SQLite lock release");
+    expect(attempts).toBeGreaterThan(1);
+    await expect(
+      until(() => {
+        throw new Error("unrelated observation failure");
+      }, "unrelated error"),
+    ).rejects.toThrow("unrelated observation failure");
+  } finally {
+    reader.close();
+    writer.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 async function call(port: number, key: string, org: string, method: string, body?: unknown) {
   return await fetch(`http://127.0.0.1:${port}/v1/organizations/${org}/payments/subscription`, {
