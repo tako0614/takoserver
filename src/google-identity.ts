@@ -1,4 +1,4 @@
-import type { ExternalIdentityVerifier } from "./auth.ts";
+import type { ExternalIdentityVerifier } from "./auth-contract.ts";
 import { base64UrlDecode } from "./json.ts";
 import type { Clock } from "./ports.ts";
 

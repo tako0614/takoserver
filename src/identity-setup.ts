@@ -2,7 +2,7 @@ import {
   AuthError,
   type ExternalIdentityVerifier,
   type IdentityProviderDescriptor,
-} from "./auth.ts";
+} from "./auth-contract.ts";
 import { createGoogleIdentity, GOOGLE_IDENTITY_ISSUERS } from "./google-identity.ts";
 import {
   createOperatorIdentity,

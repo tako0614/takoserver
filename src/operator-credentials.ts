@@ -1,4 +1,8 @@
-import type { ExternalIdentityVerifier, IdentityProvider, SingleUseCredential } from "./auth.ts";
+import type {
+  ExternalIdentityVerifier,
+  IdentityProvider,
+  SingleUseCredential,
+} from "./auth-contract.ts";
 import { base64UrlDecode } from "./json.ts";
 import type { FundingSettlementVerifier } from "./ledger.ts";
 import type { Clock } from "./ports.ts";
