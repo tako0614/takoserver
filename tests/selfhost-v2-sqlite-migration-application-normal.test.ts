@@ -599,9 +599,6 @@ test("missing migration config omits Application; incomplete Worker boot never a
       objects: createMemoryObjectStore(),
       clock: () => new Date(),
       config: {
-        cursorSigningKey: new Uint8Array(32).fill(5),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/authentication",
         sqliteMigrationSet: { targetKey: SET_TARGET, heldArtifacts: [] },
       },
       rootDirectory: join(f.root, "incomplete-owners"),

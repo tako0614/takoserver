@@ -147,9 +147,6 @@ test("Workflow boot rejects a mismatched graph or native binary before Form regi
         objects: createMemoryObjectStore(),
         clock,
         config: {
-          cursorSigningKey: new Uint8Array(32).fill(0x52),
-          documentation: "https://docs.example.test/v2",
-          authenticationDocumentation: "https://docs.example.test/v2/authentication",
           workerBundle: { targetKey: TARGET, heldArtifacts: [] },
         },
         rootDirectory: join(root, "worker-owners"),
@@ -165,9 +162,6 @@ test("Workflow boot rejects a mismatched graph or native binary before Form regi
       objects: createMemoryObjectStore(),
       clock,
       config: {
-        cursorSigningKey: new Uint8Array(32).fill(0x52),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/authentication",
         workerBundle: { targetKey: TARGET, heldArtifacts: [] },
       },
       rootDirectory: join(root, "retry-owners"),
@@ -245,9 +239,6 @@ test("a reentrant shutdown joins the already-admitted due poll before owner susp
       objects: createMemoryObjectStore(),
       clock,
       config: {
-        cursorSigningKey: new Uint8Array(32).fill(0x52),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/authentication",
         workerBundle: { targetKey: TARGET, heldArtifacts: [] },
       },
       rootDirectory: join(root, "worker-owners"),
