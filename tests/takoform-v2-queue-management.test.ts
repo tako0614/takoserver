@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonObject, Sql, SqlParam } from "../src/ports.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createSelfhostV2QueueComposition } from "../src/selfhost-v2-queue-composition.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
@@ -28,7 +29,6 @@ import {
   createV2QueueDelivery,
   listV2AuthorizedQueueExecutions,
   listV2AuthorizedQueueExecutionsForWorker,
-  v2QueueId,
   verifyV2QueueSettlementScope,
 } from "../src/takoform-v2/worker-queue-delivery.ts";
 import type { WorkerdWorkerRuntimeOwner } from "../src/workerd-worker-runtime-owner.ts";

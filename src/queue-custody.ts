@@ -1,4 +1,5 @@
 import type { Sql, SqlStatement } from "./ports.ts";
+import { V2_QUEUE_ID_PREFIX } from "./queue-v2-identity.ts";
 
 const MAX_MESSAGE_BYTES = 127_000;
 const MAX_BATCH_MESSAGES = 100;
@@ -1294,7 +1295,7 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
         !claim.workerVersionUid ||
         !claim.workerVersionOperationId ||
         !claim.bindingName ||
-        target.queueId !== `takoform-v2-queue:${claim.queueUid}`
+        target.queueId !== `${V2_QUEUE_ID_PREFIX}${claim.queueUid}`
       ) {
         throw new TypeError("v2 Queue producer admission identity is invalid");
       }
@@ -1374,7 +1375,7 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
           !Number.isSafeInteger(sourceBatch.workerVersionGeneration) ||
           Number(sourceBatch.generation) < 1 ||
           Number(sourceBatch.workerVersionGeneration) < 1 ||
-          !sourceBatch.queueId.startsWith("takoform-v2-queue:") ||
+          !sourceBatch.queueId.startsWith(V2_QUEUE_ID_PREFIX) ||
           sourceBatch.workerUid !== claim.workerUid ||
           sourceBatch.workerVersionUid !== claim.workerVersionUid)
       ) {

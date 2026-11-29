@@ -1,17 +1,17 @@
 import type { JsonObject, Sql } from "../../ports.ts";
+import { v2QueueId } from "../../queue-v2-identity.ts";
 import type { V2BackendResult, V2Execution, V2Form } from "../types.ts";
-import {
-  ownsV2QueueClaim,
-  snapshotV2QueueClaim,
-  V2_QUEUE_CLAIM_SQL,
-  v2QueueClaimParams,
-  v2QueueId,
-} from "../worker-queue-delivery.ts";
 import {
   AT_LEAST_ONCE_QUEUE_FORM_URL,
   parseAtLeastOnceQueueSpec,
   validateAtLeastOnceQueueUpdate,
 } from "./at-least-once-queue.ts";
+import {
+  ownsV2QueueClaim,
+  snapshotV2QueueClaim,
+  V2_QUEUE_CLAIM_SQL,
+  v2QueueClaimParams,
+} from "./queue-operation-claim.ts";
 
 export const V2_QUEUE_BACKEND_ID = "selfhost-v2-at-least-once-queue-sql-v1";
 const PAGE = 64;

@@ -5,6 +5,7 @@ import {
   createV2QueueSettlementEndpoint,
 } from "./providers/selfhost-v2-queue-transport.ts";
 import type { QueueCustody } from "./queue-custody.ts";
+import { v2QueueId } from "./queue-v2-identity.ts";
 import {
   cancelQueueReservationBeforeSend,
   refuseQueueReservationsBeforeFirstDelivery,
@@ -17,7 +18,6 @@ import {
   listV2AuthorizedQueueExecutions,
   listV2AuthorizedQueueExecutionsForWorker,
   type V2QueueBatchExecutionIdentity,
-  v2QueueId,
   verifyV2QueueSettlementScope,
 } from "./takoform-v2/worker-queue-delivery.ts";
 import type { WorkerdWorkerRuntimeOwner } from "./workerd-worker-runtime-owner.ts";

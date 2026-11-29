@@ -1,5 +1,6 @@
 import { bytesDigest, canonicalJson } from "../../json.ts";
 import type { Sql } from "../../ports.ts";
+import { V2_QUEUE_ID_PREFIX } from "../../queue-v2-identity.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL, parseAtLeastOnceQueueSpec } from "./at-least-once-queue.ts";
 import { referencesForWorkerVersion } from "./worker-references.ts";
 import { parseWorkerVersionSpec, WORKER_VERSION_FORM_URL } from "./worker-specs.ts";
@@ -241,7 +242,7 @@ export function createQueueWorkerBindingAuthority(options: {
         resourceUid: selected.resourceUid,
       },
       target: {
-        queueId: `takoform-v2-queue:${selected.resourceUid}`,
+        queueId: `${V2_QUEUE_ID_PREFIX}${selected.resourceUid}`,
         messageRetentionSeconds: queueSpec.messageRetentionSeconds,
         deliveryDelaySeconds: queueSpec.deliveryDelaySeconds,
       },

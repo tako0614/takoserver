@@ -6,6 +6,7 @@ import type {
 } from "../providers/selfhost-v2-queue-producer-broker.ts";
 import type { V2SqliteBindingGrant } from "../providers/selfhost-v2-sqlite-binding-broker.ts";
 import { SELFHOST_WORKER_EDGE_SQL_BINDING_KIND } from "../providers/selfhost-worker-wrapper.ts";
+import { V2_QUEUE_ID_PREFIX } from "../queue-v2-identity.ts";
 import { canonicalSelfhostWeightedVersions } from "../selfhost-weighted-deployment.ts";
 import { internalHostname } from "../workerd-routing.ts";
 import type {
@@ -645,7 +646,7 @@ export function createV2WorkerPublication(options: {
               current.identity.principal !== claim.principal ||
               current.identity.space !== claim.space ||
               current.identity.resourceUid !== binding.resourceUid ||
-              current.target.queueId !== `takoform-v2-queue:${binding.resourceUid}` ||
+              current.target.queueId !== `${V2_QUEUE_ID_PREFIX}${binding.resourceUid}` ||
               typeof current.vector !== "string" ||
               current.vector.length === 0
             ) {

@@ -1,18 +1,12 @@
 import type { Sql } from "../../ports.ts";
 import { createQueueCustody } from "../../queue-custody.ts";
+import { v2QueueId } from "../../queue-v2-identity.ts";
 import type { V2BackendResult, V2Execution, V2Form } from "../types.ts";
 import type { V2WorkerCurrentServingResolution } from "../worker-publication-state.ts";
 import {
   prepareV2QueueConsumerAdmission,
   type V2QueueConsumerCapability,
 } from "../worker-queue-admission.ts";
-import {
-  ownsV2QueueClaim,
-  snapshotV2QueueClaim,
-  V2_QUEUE_CLAIM_SQL,
-  v2QueueClaimParams,
-  v2QueueId,
-} from "../worker-queue-delivery.ts";
 import {
   AT_LEAST_ONCE_QUEUE_FORM_URL,
   type AtLeastOnceQueueSpec,
@@ -25,6 +19,12 @@ import {
   queueConsumerReferences,
   validateQueueConsumerUpdate,
 } from "./queue-consumer.ts";
+import {
+  ownsV2QueueClaim,
+  snapshotV2QueueClaim,
+  V2_QUEUE_CLAIM_SQL,
+  v2QueueClaimParams,
+} from "./queue-operation-claim.ts";
 
 export const V2_QUEUE_CONSUMER_BACKEND_ID = "selfhost-v2-queue-consumer-sql-v1";
 const UNKNOWN: V2BackendResult = {

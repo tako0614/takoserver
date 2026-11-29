@@ -11,7 +11,7 @@ import {
   V2_QUEUE_SETTLEMENT_PROTOCOL,
   v2QueueSettlementServiceSource,
 } from "../src/providers/selfhost-v2-queue-transport.ts";
-import { v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 
 const grant = {
   batchId: "batch-1",
