@@ -12,3 +12,9 @@ coverage/
 .wrangler-realized.jsonc
 console/dist/
 site/dist/
+
+# Local code health tooling
+.desloppify/
+/.agents/skills/desloppify
+/.agents/skills/codebase-design
+/.agents/skills/incremental-implementation

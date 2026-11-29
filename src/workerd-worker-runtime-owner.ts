@@ -88,6 +88,11 @@ import {
   readLinuxProcessIdentity,
   workerPortOwnership,
 } from "./workerd-linux-process.ts";
+import {
+  internalHostname,
+  workerdServiceBindingRouterName,
+  workerdV2ServiceBindingBrokerSocketPath,
+} from "./workerd-routing.ts";
 import type {
   WorkerdActorIncarnationRetirement as ActorIncarnationRetirement,
   HostedWorkerdRuntime,
@@ -107,15 +112,12 @@ import type {
 } from "./workerd-runtime.ts";
 import {
   createWorkerdRuntime,
-  internalHostname,
   readWorkerdActiveActorGraph,
   readWorkerdActiveDeployment,
   readWorkerdSelectedActiveVersion,
   readWorkerdSelectedPinnedVersionForRecovery,
   V2_SERVICE_BINDING_DISPATCH_TOKEN_HEADER,
   V2_SERVICE_BINDING_ORIGINAL_URL_HEADER,
-  workerdServiceBindingRouterName,
-  workerdV2ServiceBindingBrokerSocketPath,
 } from "./workerd-runtime.ts";
 import { WorkerdListenerOccupiedError, type WorkerdProcess } from "./workerd-supervisor.ts";
 import { workerdVersionServiceBindingName } from "./workerd-version-graph.ts";

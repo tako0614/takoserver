@@ -25,7 +25,7 @@ import type {
   V2OperatorFormFactory,
   V2OperatorFormSelectionFactory,
 } from "./takoform-v2/application.ts";
-import type { V2ApplicationConfig } from "./takoform-v2/config.ts";
+import type { V2HeldArtifactBackendConfig } from "./takoform-v2/config.ts";
 import { readV2ConfiguredPrivateInputs } from "./takoform-v2/configured-private-inputs.ts";
 import { ACTOR_NAMESPACE_FORM_URL } from "./takoform-v2/forms/actor-namespace.ts";
 import { createV2HeldArtifactSource } from "./takoform-v2/forms/artifact-source.ts";
@@ -193,11 +193,18 @@ export interface SelfhostV2WorkflowBootPort {
   };
 }
 
+/** Artifact inputs needed by Worker composition, independent of app cursor and docs. */
+export interface SelfhostV2WorkerArtifactConfig {
+  readonly workerBundle?: V2HeldArtifactBackendConfig | undefined;
+  readonly staticAssetBundle?: V2HeldArtifactBackendConfig | undefined;
+  readonly sqliteMigrationSet?: V2HeldArtifactBackendConfig | undefined;
+}
+
 export interface SelfhostV2WorkerCompositionOptions {
   readonly sql: Sql;
   readonly objects: ObjectStoreAccess;
   readonly clock: Clock;
-  readonly config: V2ApplicationConfig;
+  readonly config: SelfhostV2WorkerArtifactConfig;
   /** Private 0700 root, separate from the legacy shared Workerd graph. */
   readonly rootDirectory: string;
   /**

@@ -17,11 +17,7 @@ test("a v2 composition with no opened owners reports zero counts and never opens
       sql: createSqliteSql(database),
       objects: createMemoryObjectStore(),
       clock: () => new Date(),
-      config: {
-        cursorSigningKey: new Uint8Array(32).fill(0x51),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/authentication",
-      },
+      config: {},
       rootDirectory: join(root, "v2-worker-owners"),
       targetKey: "selfhost-v2-worker-primary",
       workerdBinary: null,

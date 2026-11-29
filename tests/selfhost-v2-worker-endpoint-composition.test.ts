@@ -131,11 +131,7 @@ test("composition adds Endpoint Form only from its restored, real Endpoint boot 
       sql,
       objects,
       clock,
-      config: {
-        cursorSigningKey: new Uint8Array(32).fill(0x52),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/authentication",
-      },
+      config: {},
       rootDirectory: join(root, "v2-worker-owners"),
       targetKey: TARGET,
       workerdBinary: null,

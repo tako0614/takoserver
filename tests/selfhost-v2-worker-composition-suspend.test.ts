@@ -45,11 +45,7 @@ async function fixture() {
     sql: compositionSql,
     objects,
     clock,
-    config: {
-      cursorSigningKey: new Uint8Array(32).fill(0x52),
-      documentation: "https://docs.example.test/v2",
-      authenticationDocumentation: "https://docs.example.test/v2/authentication",
-    },
+    config: {},
     rootDirectory: join(root, "v2-worker-owners"),
     targetKey: "selfhost-v2-worker-primary",
     workerdBinary: null,

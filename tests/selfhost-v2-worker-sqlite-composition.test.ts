@@ -28,11 +28,7 @@ test("SQLite broker boot requires an existing key and stable port before owner r
     });
     const objects = createMemoryObjectStore();
     const clock = () => new Date();
-    const config = {
-      cursorSigningKey: new Uint8Array(32).fill(0x51),
-      documentation: "https://docs.example.test/v2",
-      authenticationDocumentation: "https://docs.example.test/v2/authentication",
-    };
+    const config = {};
     const options = {
       sql,
       objects,

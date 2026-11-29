@@ -1086,7 +1086,11 @@ try {
     sql,
     objects,
     clock,
-    config: takoformV2Config,
+    config: {
+      workerBundle: takoformV2Config.workerBundle,
+      staticAssetBundle: takoformV2Config.staticAssetBundle,
+      sqliteMigrationSet: takoformV2Config.sqliteMigrationSet,
+    },
     rootDirectory: join(durableRoot, "v2-worker-owners"),
     // Not below `v2-worker-owners`: boot refuses a namespace SQL cannot explain.
     moduleInspectionRoot: join(durableRoot, "selfhost", "module-inspection"),

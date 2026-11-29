@@ -48,11 +48,7 @@ test("normal Worker factory requires the exact prebuilt Queue boot before restor
     const custody = createQueueCustody({ sql });
     const objects = createMemoryObjectStore();
     const clock = () => new Date();
-    const config = {
-      cursorSigningKey: new Uint8Array(32).fill(0x52),
-      documentation: "https://docs.example.test/v2",
-      authenticationDocumentation: "https://docs.example.test/v2/authentication",
-    };
+    const config = {};
     const targetKey = "queue-boot-target";
     let workers: ReturnType<typeof createSelfhostV2WorkerComposition> | undefined;
     const ownerForWorkerUid = async (uid: string): Promise<WorkerdWorkerRuntimeOwner> => {

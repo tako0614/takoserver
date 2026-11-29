@@ -56,6 +56,12 @@ import {
   selectSelfhostWeightedVersion,
 } from "./selfhost-weighted-deployment.ts";
 import { TAKOFORM_MAXIMUM_STATIC_ASSET_BUNDLE_BYTES } from "./takoform/limits.ts";
+import {
+  eventHostname,
+  internalHostname,
+  serviceBindingBrokerTargetName,
+  workerdServiceBindingRouterName,
+} from "./workerd-routing.ts";
 import type {
   WorkerdActiveActorGraph,
   WorkerdActorForward,
@@ -77,6 +83,13 @@ import type {
   WorkerdWorkflowForwardBinding,
 } from "./workerd-site-contract.ts";
 import { createWorkerdWorkerModuleInspector } from "./workerd-worker-module-inspector.ts";
+
+export {
+  eventHostname,
+  internalHostname,
+  workerdServiceBindingRouterName,
+  workerdV2ServiceBindingBrokerSocketPath,
+} from "./workerd-routing.ts";
 
 export type {
   WorkerdActiveActorGraph,
@@ -647,25 +660,6 @@ const PRIVATE_SERVICE_BINDING_TOKEN_HEADER = "x-takoserver-private-service-bindi
  * actually keeps Host tokens away from tenant code.
  */
 const APPLICATION_COMPATIBILITY_FLAGS = ["disallow_importable_env"] as const;
-/**
- * The hostname this Host asks a generated entrypoint its own questions on.
- *
- * A script is reachable through the router by `Host` and by nothing else, so a
- * publication that has not been given a customer hostname yet would be
- * unreachable — including to the readiness probe that decides whether it may be
- * published at all. `.invalid` can never be delegated, and the route is written
- * after the customer routes so a claimed custom domain cannot capture it.
- */
-const INTERNAL_ROUTE_SUFFIX = ".selfhost-internal.invalid";
-const INTERNAL_HOST_DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
-/**
- * The hostname this Host delivers a script's events on.
- *
- * Separate from the readiness one because they reach different services: the
- * readiness probe asks the script itself, and an event must never be able to.
- * Written after the customer routes for the same reason.
- */
-const EVENT_ROUTE_SUFFIX = ".selfhost-events.invalid";
 const CONFIG_PROBE_HOSTNAME = "runtime.selfhost-config.invalid";
 const CONFIG_PROBE_PATH = "/.well-known/takoserver/selfhost-runtime-config/v1";
 const CONFIG_PROBE_HEADER = "x-takoserver-selfhost-runtime-config";
@@ -4672,34 +4666,6 @@ const config :Workerd.Config = (
 }
 
 /**
- * The hostname the router answers this Host's own questions about a script on.
- *
- * Derived from the script name rather than stored, so it cannot drift from the
- * service it names and no manifest can claim somebody else's.
- */
-export function internalHostname(script: string): string {
-  if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(script)) {
-    throw new Error(`unusable script name: ${script}`);
-  }
-  if (script.length <= 63 && INTERNAL_HOST_DNS_LABEL.test(script)) {
-    return `${script}${INTERNAL_ROUTE_SUFFIX}`;
-  }
-  const digest = createHash("sha256").update(script, "utf8").digest("hex");
-  // Accepted internal script names are single labels. This reserved two-label
-  // alias is therefore disjoint from every legacy hostname while remaining
-  // stable and collision-resistant without changing the script/path identity.
-  return `v2-${digest.slice(0, 32)}.${digest.slice(32)}${INTERNAL_ROUTE_SUFFIX}`;
-}
-
-/** The hostname a queue batch or a cron match is delivered on. */
-export function eventHostname(script: string): string {
-  if (!/^[a-z0-9][a-z0-9_-]{0,127}$/u.test(script)) {
-    throw new Error(`unusable script name: ${script}`);
-  }
-  return `${script}${EVENT_ROUTE_SUFFIX}`;
-}
-
-/**
  * A capnp text literal.
  *
  * This configuration is assembled by concatenating strings, and the values in
@@ -6028,39 +5994,6 @@ function requiredStoredModule(
   const match = inventory.find((entry) => entry.name === name);
   if (!match) throw new Error("unusable worker module storage manifest");
   return match;
-}
-
-export function workerdServiceBindingRouterName(binding: WorkerdServiceBinding): string {
-  const digest = createHash("sha256")
-    .update("takoserver.selfhost-service-router@v1\u0000", "utf8")
-    .update(binding.target, "utf8")
-    .update("\u0000", "utf8")
-    .update(binding.targetResourceUid, "utf8")
-    .update("\u0000", "utf8")
-    .update(binding.unavailableToken, "utf8")
-    .digest("hex");
-  return `selfhost-service-${digest}`;
-}
-
-/** Socket path for the Host-owned v2 broker behind one private Service router. */
-export function workerdV2ServiceBindingBrokerSocketPath(
-  directory: string,
-  binding: WorkerdServiceBinding,
-): string {
-  const router = workerdServiceBindingRouterName(binding);
-  const digest = createHash("sha256")
-    .update("takoserver.v2-service-binding-broker-socket@1\u0000", "utf8")
-    .update(router, "utf8")
-    .digest("hex");
-  return join(directory, `${digest}.sock`);
-}
-
-function serviceBindingBrokerTargetName(router: string): string {
-  const digest = createHash("sha256")
-    .update("takoserver.v2-service-binding-broker-target@1\u0000", "utf8")
-    .update(router, "utf8")
-    .digest("hex");
-  return `selfhost-service-target-${digest}`;
 }
 
 function validPrivateSocketDirectory(path: string): void {

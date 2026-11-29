@@ -183,9 +183,6 @@ test.skipIf(binary === undefined)(
         objects,
         clock,
         config: {
-          cursorSigningKey: new Uint8Array(32).fill(0x53),
-          documentation: "https://docs.example.test/v2",
-          authenticationDocumentation: "https://docs.example.test/v2/authentication",
           workerBundle: { targetKey: TARGET, heldArtifacts },
         },
         rootDirectory: join(root, "owners"),

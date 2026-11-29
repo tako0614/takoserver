@@ -270,9 +270,6 @@ test("selected runtime ports restore on one SQLite and close Workflow before the
       objects,
       clock,
       config: {
-        cursorSigningKey: new Uint8Array(32).fill(7),
-        documentation: "https://docs.example.test/v2",
-        authenticationDocumentation: "https://docs.example.test/v2/auth",
         workerBundle: { targetKey: TARGET, heldArtifacts: [] },
       },
       targetKey: TARGET,

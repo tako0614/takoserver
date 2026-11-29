@@ -7,6 +7,7 @@ import type {
 import type { V2SqliteBindingGrant } from "../providers/selfhost-v2-sqlite-binding-broker.ts";
 import { SELFHOST_WORKER_EDGE_SQL_BINDING_KIND } from "../providers/selfhost-worker-wrapper.ts";
 import { canonicalSelfhostWeightedVersions } from "../selfhost-weighted-deployment.ts";
+import { internalHostname } from "../workerd-routing.ts";
 import type {
   WorkerdActorForwardBinding,
   WorkerdDeploymentPublication,
@@ -16,7 +17,6 @@ import type {
   WorkerdSite,
   WorkerdStaticSite,
 } from "../workerd-runtime.ts";
-import { internalHostname } from "../workerd-runtime.ts";
 import {
   compileWorkerdVersionGraph,
   workerdVersionServiceBindingName,
