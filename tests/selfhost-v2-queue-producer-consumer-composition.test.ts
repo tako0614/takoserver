@@ -22,7 +22,7 @@ import {
   WORKER_DEPLOYMENT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-admission.ts";
 import { v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { v2ServiceTargetName } from "../src/takoform-v2/worker-service-resolution.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";

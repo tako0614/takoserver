@@ -30,6 +30,7 @@ import { readV2ConfiguredPrivateInputs } from "./takoform-v2/configured-private-
 import { ACTOR_NAMESPACE_FORM_URL } from "./takoform-v2/forms/actor-namespace.ts";
 import { createV2HeldArtifactSource } from "./takoform-v2/forms/artifact-source.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "./takoform-v2/forms/at-least-once-queue.ts";
+import { createAtLeastOnceQueueForm } from "./takoform-v2/forms/at-least-once-queue-backend.ts";
 import {
   CONTAINER_CONSUMER_WORKER_DEPLOYMENT_FORM_URL,
   CONTAINER_CONSUMER_WORKER_VERSION_FORM_URL,
@@ -46,6 +47,7 @@ import {
 } from "./takoform-v2/forms/object-bucket-backend.ts";
 import { createObjectBucketWorkerBindingAuthority } from "./takoform-v2/forms/object-bucket-worker-binding-authority.ts";
 import { QUEUE_CONSUMER_FORM_URL } from "./takoform-v2/forms/queue-consumer.ts";
+import { createQueueConsumerForm } from "./takoform-v2/forms/queue-consumer-backend.ts";
 import { createQueueWorkerBindingAuthority } from "./takoform-v2/forms/queue-worker-binding-authority.ts";
 import { SQLITE_DATABASE_FORM_URL } from "./takoform-v2/forms/sqlite-database.ts";
 import { createSQLiteDatabaseForm } from "./takoform-v2/forms/sqlite-database-backend.ts";
@@ -104,11 +106,7 @@ import {
   createV2ForwardWorkerPublicationState,
   createV2WorkerPublicationState,
 } from "./takoform-v2/worker-publication-state.ts";
-import { createAtLeastOnceQueueForm } from "./takoform-v2/worker-queue-backend.ts";
-import {
-  createQueueConsumerForm,
-  type V2QueueConsumerCapability,
-} from "./takoform-v2/worker-queue-consumer-backend.ts";
+import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-admission.ts";
 import { createV2WorkerdWorkerRuntimeReaders } from "./takoform-v2/worker-runtime-readers.ts";
 import type {
   createV2ForwardWorkerVersionConfiguredInputSealer,
