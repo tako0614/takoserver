@@ -1,4 +1,3 @@
-import type { IntegrationOrganizationBootstrapStatus } from "../../src/auth.ts";
 import {
   INTEGRATION_ORGANIZATION_BOOTSTRAP_PROOF_MAX_TTL_SECONDS,
   INTEGRATION_ORGANIZATION_ID,
@@ -9,6 +8,7 @@ import {
   integrationOrganizationBootstrapPath,
   integrationOrganizationBootstrapRequestBody,
 } from "../../src/integration-organization-bootstrap.ts";
+import type { IntegrationOrganizationBootstrapStatus } from "../../src/integration-organization-bootstrap-store.ts";
 import { canonicalOperatorAudience } from "../../src/operator-credentials.ts";
 import { signOperatorAssertion } from "../../src/operator-key.ts";
 import { parseStrictJson } from "../../src/strict-json.ts";

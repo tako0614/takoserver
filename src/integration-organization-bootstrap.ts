@@ -5,9 +5,12 @@ import {
   type IntegrationOrganizationBootstrapOwnerIdentity,
   type IntegrationOrganizationBootstrapStatus,
   IntegrationOrganizationBootstrapStoreError,
-} from "./auth.ts";
+} from "./integration-organization-bootstrap-store.ts";
 
-export { INTEGRATION_ORGANIZATION_ID, INTEGRATION_ORGANIZATION_NAME } from "./auth.ts";
+export {
+  INTEGRATION_ORGANIZATION_ID,
+  INTEGRATION_ORGANIZATION_NAME,
+} from "./integration-organization-bootstrap-store.ts";
 
 import { errorEnvelopeResponse } from "./error-envelope.ts";
 import { base64UrlDecode, canonicalDigest, isSha256Digest } from "./json.ts";
