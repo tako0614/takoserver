@@ -7,6 +7,10 @@ import type {
   V2EndpointTlsObservation,
 } from "./takoform-v2/worker-endpoint-backend.ts";
 import {
+  isCanonicalWorkerEndpointSuffix,
+  isWorkerEndpointDnsHostname,
+} from "./worker-endpoint-dns.ts";
+import {
   WORKER_ENDPOINT_ACTOR_SOCKET_LIMIT,
   type WorkerdBridgeMessage,
   type WorkerdNativeWebSocket,
@@ -14,8 +18,6 @@ import {
 
 const NO_STORE_HEADERS = { "cache-control": "no-store" };
 const HTTPS_PORT = 443;
-const HOSTNAME_PATTERN =
-  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/u;
 
 export interface SelfhostV2WorkerEndpointHttpsConfiguration {
   readonly workerEndpointSuffix: string;
@@ -109,22 +111,6 @@ export interface SelfhostV2WorkerEndpointHttpsListener {
 // this listener does not create a second address identity.
 type WorkerEndpointAddress = Omit<V2EndpointTlsObservation, "ready">;
 
-function canonicalSuffix(value: string): string {
-  if (
-    value !== value.toLowerCase() ||
-    value.endsWith(".") ||
-    value.length > 253 ||
-    !HOSTNAME_PATTERN.test(value) ||
-    value.split(".").length < 2 ||
-    value === "localhost" ||
-    value.endsWith(".localhost") ||
-    /^\d+(?:\.\d+){3}$/u.test(value)
-  ) {
-    throw new TypeError("Worker Endpoint HTTPS requires a canonical reserved DNS suffix");
-  }
-  return value;
-}
-
 function checkedLeaf(certificateChain: string, privateKey: string, suffix: string) {
   return validateWildcardEndpointCertificate({
     certificateChain,
@@ -168,7 +154,7 @@ function validAddress(
     !isSafeIdentifier(address.workerUid) ||
     typeof address.hostname !== "string" ||
     address.hostname !== address.hostname.toLowerCase() ||
-    !HOSTNAME_PATTERN.test(address.hostname) ||
+    !isWorkerEndpointDnsHostname(address.hostname) ||
     !address.hostname.endsWith(`.${suffix}`) ||
     address.hostname.slice(0, -(suffix.length + 1)).includes(".") ||
     address.url !== `https://${address.hostname}/`
@@ -261,7 +247,10 @@ export async function createSelfhostV2WorkerEndpointHttpsListener(input: {
   readonly routeDenies: (address: WorkerEndpointAddress) => Promise<boolean>;
   readonly factories?: SelfhostV2WorkerEndpointHttpsFactories;
 }): Promise<SelfhostV2WorkerEndpointHttpsListener> {
-  const suffix = canonicalSuffix(input.configuration.workerEndpointSuffix);
+  const suffix = input.configuration.workerEndpointSuffix;
+  if (!isCanonicalWorkerEndpointSuffix(suffix)) {
+    throw new TypeError("Worker Endpoint HTTPS requires a canonical reserved DNS suffix");
+  }
   if (input.configuration.port !== HTTPS_PORT) {
     throw new TypeError("Worker Endpoint HTTPS listener requires fixed TCP port 443");
   }
