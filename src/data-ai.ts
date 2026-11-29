@@ -174,13 +174,6 @@ export function createDataAiRoutes(options: DataAiOptions): DataAiRoutes {
 
       try {
         const ready = await requests.ready(claim);
-        if (
-          ready.kind !== "pending" ||
-          ready.phase !== "ready" ||
-          ready.moneyPolicy !== "usd-micros-v2"
-        ) {
-          return openAiFailure("request_state_unavailable", 503);
-        }
         return await resumeAiRequest({
           claim,
           record: ready,
@@ -230,7 +223,7 @@ async function resumeAiRequest(input: {
     recordUsage,
     requests,
   } = input;
-  let record = input.record;
+  const record = input.record;
 
   if (record.kind === "rejected") {
     return jsonResponse(record.responseBody, record.responseStatus);
@@ -250,45 +243,35 @@ async function resumeAiRequest(input: {
     return openAiFailure("idempotency_request_indeterminate", 409);
   }
 
+  let dispatched: AiPendingRequest<"dispatched">;
   try {
-    const dispatched = await requests.dispatched(claim, record);
-    if (
-      dispatched.kind !== "pending" ||
-      dispatched.phase !== "dispatched" ||
-      dispatched.moneyPolicy !== "usd-micros-v2"
-    ) {
-      return openAiFailure("request_state_unavailable", 503);
-    }
-    record = dispatched;
+    dispatched = await requests.dispatched(claim, record);
   } catch (error) {
     return requestStoreFailure(error);
-  }
-  if (record.kind !== "pending" || record.phase !== "dispatched") {
-    return openAiFailure("idempotency_request_in_progress", 409);
   }
 
   let outcome: Omit<AiSettledRequest, "phase">;
   try {
     const completion = parseCompletion(
-      await gateway.chat(body, { requestId: record.requestId, idempotencyKey }),
+      await gateway.chat(body, { requestId: dispatched.requestId, idempotencyKey }),
       model.id,
     );
     if (!completion || durableJsonBytes(completion.body) > MAX_DURABLE_RESULT_BYTES) {
-      outcome = failedOutcome(record, "invalid_upstream_response");
+      outcome = failedOutcome(dispatched, "invalid_upstream_response");
     } else {
       const withinLimits =
         completion.usage.inputTokens <= model.limits.maxInputTokens &&
         completion.usage.outputTokens <= model.limits.maxOutputTokens;
       const actualMicros = withinLimits
         ? tokenCharge(completion.usage.inputTokens, completion.usage.outputTokens, model)
-        : record.ceilingMicros;
+        : dispatched.ceilingMicros;
       outcome =
-        withinLimits && actualMicros <= record.ceilingMicros
+        withinLimits && actualMicros <= dispatched.ceilingMicros
           ? {
               kind: "result",
-              requestId: record.requestId,
+              requestId: dispatched.requestId,
               moneyPolicy: "usd-micros-v2",
-              ceilingMicros: record.ceilingMicros,
+              ceilingMicros: dispatched.ceilingMicros,
               actualMicros,
               responseStatus: 200,
               responseBody: completion.body,
@@ -296,17 +279,14 @@ async function resumeAiRequest(input: {
               inputTokens: completion.usage.inputTokens,
               outputTokens: completion.usage.outputTokens,
             }
-          : failedOutcome(record, "usage_exceeded_reserved_limit");
+          : failedOutcome(dispatched, "usage_exceeded_reserved_limit");
     }
   } catch {
-    outcome = failedOutcome(record, "upstream_unavailable");
+    outcome = failedOutcome(dispatched, "upstream_unavailable");
   }
 
   try {
     const staged = await requests.stage(claim, outcome);
-    if (staged.kind !== "result" || staged.moneyPolicy !== "usd-micros-v2") {
-      return openAiFailure("request_state_unavailable", 503);
-    }
     return await settleAiRequest({
       claim,
       record: staged,
@@ -353,9 +333,6 @@ async function settleAiRequest(input: {
       });
     }
     const completed = await requests.finish(claim, record);
-    if (completed.kind !== "result" || completed.moneyPolicy !== "usd-micros-v2") {
-      throw new AiRequestStoreError("state_conflict");
-    }
     return resultResponse(completed);
   } catch {
     return openAiFailure("settlement_pending", 503);

@@ -4,17 +4,20 @@ import type { Clock, Sql } from "./ports.ts";
 
 const RETENTION_MS = 24 * 60 * 60 * 1_000;
 
-export interface AiPendingRequest {
+type AiPendingPhase = "claimed" | "ready" | "dispatched";
+type AiSettledPhase = "staged" | "completed";
+
+export interface AiPendingRequest<Phase extends AiPendingPhase = AiPendingPhase> {
   readonly kind: "pending";
-  readonly phase: "claimed" | "ready" | "dispatched";
+  readonly phase: Phase;
   readonly requestId: string;
   readonly moneyPolicy: "usd-micros-v2";
   readonly ceilingMicros: number;
 }
 
-export interface AiSettledRequest {
+export interface AiSettledRequest<Phase extends AiSettledPhase = AiSettledPhase> {
   readonly kind: "result";
-  readonly phase: "staged" | "completed";
+  readonly phase: Phase;
   readonly requestId: string;
   readonly moneyPolicy: "usd-micros-v2";
   readonly ceilingMicros: number;
@@ -85,13 +88,13 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
     return parseRecord(Number(row.status), row.body_json);
   };
 
-  const transition = async (
+  const transition = async <Record extends AiRequestRecord>(
     scope: string,
     fingerprint: string,
     fromStatus: number,
     toStatus: number,
-    record: AiRequestRecord,
-  ): Promise<AiRequestRecord> => {
+    record: Record,
+  ): Promise<Record> => {
     const body = canonicalJson(record);
     const changed = await sql.run(
       `UPDATE idempotency SET status = ?, body_json = ?
@@ -100,7 +103,9 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
     );
     if (changed.changes === 1) return record;
     const existing = await read(scope, fingerprint);
-    if (canonicalJson(existing) === body) return existing;
+    // Readback validates the stored phase. Exact canonical equality proves it
+    // has the requested shape and keeps the stored representation on replay.
+    if (canonicalJson(existing) === body) return existing as Record;
     throw new AiRequestStoreError("state_conflict");
   };
 
@@ -162,7 +167,7 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
       };
     },
 
-    ready(claim: ClaimedAiRequest): Promise<AiRequestRecord> {
+    ready(claim: ClaimedAiRequest): Promise<AiPendingRequest<"ready">> {
       if (claim.record.kind !== "pending") throw new AiRequestStoreError("state_conflict");
       return transition(claim.scope, claim.fingerprint, 100, 101, {
         ...claim.record,
@@ -170,7 +175,10 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
       });
     },
 
-    dispatched(claim: ClaimedAiRequest, record: AiPendingRequest): Promise<AiRequestRecord> {
+    dispatched(
+      claim: ClaimedAiRequest,
+      record: AiPendingRequest,
+    ): Promise<AiPendingRequest<"dispatched">> {
       return transition(claim.scope, claim.fingerprint, 101, 102, {
         ...record,
         phase: "dispatched",
@@ -180,14 +188,17 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
     stage(
       claim: ClaimedAiRequest,
       record: Omit<AiSettledRequest, "phase">,
-    ): Promise<AiRequestRecord> {
+    ): Promise<AiSettledRequest<"staged">> {
       return transition(claim.scope, claim.fingerprint, 102, 202, {
         ...record,
         phase: "staged",
       });
     },
 
-    finish(claim: ClaimedAiRequest, record: AiSettledRequest): Promise<AiRequestRecord> {
+    finish(
+      claim: ClaimedAiRequest,
+      record: AiSettledRequest,
+    ): Promise<AiSettledRequest<"completed">> {
       return transition(claim.scope, claim.fingerprint, 202, record.responseStatus, {
         ...record,
         phase: "completed",
@@ -198,7 +209,7 @@ export function createAiRequestStore(sql: Sql, clock: Clock) {
       claim: ClaimedAiRequest,
       responseStatus: number,
       responseBody: JsonObject,
-    ): Promise<AiRequestRecord> {
+    ): Promise<AiRejectedRequest> {
       return transition(claim.scope, claim.fingerprint, 100, responseStatus, {
         kind: "rejected",
         phase: "completed",

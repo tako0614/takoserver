@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AiGateway } from "../src/ai-port.ts";
+import { createAiRequestStore } from "../src/ai-requests.ts";
 import { buildApp } from "../src/app.ts";
 import { createAccounts, type ExternalIdentityVerifier } from "../src/auth.ts";
 import { createEphemeralSql } from "../src/compat.ts";
@@ -224,6 +225,49 @@ async function workerCompositionFixture(nativeOutput: unknown) {
 
   return { call, calls, ledger, organization, sql };
 }
+
+test("AI transitions preserve exact durable replay and reject a different outcome", async () => {
+  const sql = createEphemeralSql();
+  const store = createAiRequestStore(sql, () => new Date("2026-08-18T12:00:00.000Z"));
+  const claim = await store.claim({
+    organizationId: "org-a",
+    idempotencyKey: "same-request",
+    fingerprint: "request-fingerprint",
+    requestId: "request-a",
+    ceilingMicros: 10,
+  });
+  const ready = await store.ready(claim);
+  const readyPhase: "ready" = ready.phase;
+  expect(readyPhase).toBe("ready");
+  expect(await store.ready(claim)).toEqual(ready);
+  const dispatched = await store.dispatched(claim, ready);
+  expect(dispatched.phase).toBe("dispatched");
+
+  const outcome = {
+    kind: "result" as const,
+    requestId: dispatched.requestId,
+    moneyPolicy: dispatched.moneyPolicy,
+    ceilingMicros: dispatched.ceilingMicros,
+    actualMicros: 3,
+    responseStatus: 200,
+    responseBody: { z: "retained", a: "canonical" },
+    usageModel: null,
+    inputTokens: 0,
+    outputTokens: 0,
+  };
+  const staged = await store.stage(claim, outcome);
+  expect(staged.phase).toBe("staged");
+  await expect(store.stage(claim, { ...outcome, actualMicros: 4 })).rejects.toMatchObject({
+    code: "state_conflict",
+  });
+  const completed = await store.finish(claim, staged);
+  const completedPhase: "completed" = completed.phase;
+  expect(completedPhase).toBe("completed");
+  const replayed = await store.finish(claim, staged);
+  expect(replayed).toEqual(completed);
+  expect(JSON.stringify(completed.responseBody)).toBe('{"z":"retained","a":"canonical"}');
+  expect(JSON.stringify(replayed.responseBody)).toBe('{"a":"canonical","z":"retained"}');
+});
 
 describe("OpenAI-compatible AI data plane", () => {
   test("lists only configured models to an ai-scoped organization key", async () => {
