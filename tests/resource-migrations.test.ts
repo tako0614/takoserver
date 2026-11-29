@@ -611,6 +611,32 @@ describe("Resource Migration", () => {
     expect(providerMutations).toBe(1);
   });
 
+  test("keeps a failed export ticket recoverable without dispatching transfer again", async () => {
+    let exportCalls = 0;
+    const { service, restart, deployments, calls } = fixture({
+      sourceEndpoint: {
+        export: async () => {
+          exportCalls += 1;
+          return {
+            phase: "failed",
+            failure: { code: "unavailable", message: "export unavailable", retryable: true },
+          };
+        },
+      },
+    });
+    await source(deployments);
+    await service.plan(PLAN);
+
+    await expect(service.execute("org_1", PLAN.id)).rejects.toMatchObject({
+      code: "backend_unavailable",
+    });
+    await expect(restart().execute("org_1", PLAN.id)).rejects.toMatchObject({
+      code: "recovery_required",
+    });
+    expect(exportCalls).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
   test("polls a persisted import handle after the executor restarts", async () => {
     let providerMutations = 0;
     let recoveryPolls = 0;
