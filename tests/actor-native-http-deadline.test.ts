@@ -111,6 +111,46 @@ test("nonsettling request-body cancellation cannot hold retirement; another owne
   await Promise.all(sibling.retained);
 });
 
+test("consumer cancellation retires the producer turn without awaiting its cancel", async () => {
+  let calls = 0;
+  const cancels: unknown[] = [];
+  const f = fixture(
+    async () => {
+      calls += 1;
+      if (calls > 1) return new Response("next");
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull: () => new Promise(() => {}),
+          cancel(reason) {
+            cancels.push(reason);
+            return new Promise<void>(() => {});
+          },
+        }),
+        { status: 202, headers: { "x-actor-response": "first" } },
+      );
+    },
+    { handlerMs: 100, producerMs: 2_000 },
+  );
+  const first = await f.owner.fetch(new Request("http://actor.invalid/", { headers }));
+  const next = f.owner.fetch(new Request("http://actor.invalid/", { headers }));
+  expect(first.status).toBe(202);
+  expect(first.headers.get("x-actor-response")).toBe("first");
+  await Bun.sleep(5);
+  expect(calls).toBe(1);
+  expect(f.aborts).toHaveLength(0);
+  if (!first.body) throw new Error("streaming response body unavailable");
+  const cancelled = first.body.cancel("downstream_cancelled");
+  const drained = Promise.all([cancelled, next.then((response) => response.text())]);
+  const nextBody = await Promise.race([
+    drained.then(([, body]) => body),
+    Bun.sleep(500).then(() => "next turn remained blocked"),
+  ]);
+  expect(nextBody).toBe("next");
+  expect(cancels).toEqual(["downstream_cancelled"]);
+  expect(f.aborts).toHaveLength(2);
+  await Promise.all(f.retained);
+});
+
 test("already completed response is not retroactively failed by its producer deadline", async () => {
   const f = fixture(async () => new Response("complete"));
   const response = await f.owner.fetch(new Request("http://actor.invalid/", { headers }));

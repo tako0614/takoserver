@@ -596,6 +596,68 @@ function withHeaders(request: Request, headers: Headers, signal = request.signal
  * This does not qualify crash recovery or native request lifetime limits;
  * the self-host Actor admission refusal remains in force.
  */
+/**
+ * Deliver the response head while retaining the producer until its body ends,
+ * the consumer cancels, or the producer's deadline expires.
+ */
+function streamActorResponse(
+  response: Response,
+  responseBody: ReadableStream<Uint8Array>,
+  deadlines: { readonly producerMs: number },
+): { readonly response: Response; readonly producerDone: Promise<void> } {
+  const source = responseBody.getReader();
+  let complete = false;
+  let finishProducer!: () => void;
+  const producerDone = new Promise<void>((accept) => {
+    finishProducer = accept;
+  });
+  let producerTimer: ReturnType<typeof setTimeout> | undefined;
+  const finish = () => {
+    if (complete) return false;
+    complete = true;
+    if (producerTimer) clearTimeout(producerTimer);
+    finishProducer();
+    return true;
+  };
+  let bodyController!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      bodyController = controller;
+    },
+    async pull(controller) {
+      try {
+        const chunk = await source.read();
+        if (complete) return;
+        if (chunk.done) {
+          if (finish()) controller.close();
+        } else {
+          controller.enqueue(chunk.value);
+        }
+      } catch (error) {
+        if (finish()) controller.error(error);
+      }
+    },
+    cancel(reason) {
+      if (finish()) void source.cancel(reason).catch(() => {});
+    },
+  });
+  // This independent lease begins only once the response head exists.
+  // Error the receiving stream before retiring the producer facet.
+  producerTimer = setTimeout(() => {
+    if (!finish()) return;
+    bodyController.error(new Error("response_aborted"));
+    void source.cancel("response_aborted").catch(() => {});
+  }, deadlines.producerMs);
+  return {
+    response: new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    }),
+    producerDone,
+  };
+}
+
 export function createActorNativeOwner(
   deliveryToken: string | undefined,
   admissionToken: string | undefined,
@@ -2464,57 +2526,9 @@ export function createActorNativeOwner(
             if (response.body === null) {
               resolve(response);
             } else {
-              const source = response.body.getReader();
-              let complete = false;
-              let finishProducer!: () => void;
-              const producerDone = new Promise<void>((accept) => {
-                finishProducer = accept;
-              });
-              let producerTimer: ReturnType<typeof setTimeout> | undefined;
-              const finish = () => {
-                if (complete) return false;
-                complete = true;
-                if (producerTimer) clearTimeout(producerTimer);
-                finishProducer();
-                return true;
-              };
-              let bodyController!: ReadableStreamDefaultController<Uint8Array>;
-              const body = new ReadableStream<Uint8Array>({
-                start(controller) {
-                  bodyController = controller;
-                },
-                async pull(controller) {
-                  try {
-                    const chunk = await source.read();
-                    if (complete) return;
-                    if (chunk.done) {
-                      if (finish()) controller.close();
-                    } else {
-                      controller.enqueue(chunk.value);
-                    }
-                  } catch (error) {
-                    if (finish()) controller.error(error);
-                  }
-                },
-                cancel(reason) {
-                  if (finish()) void source.cancel(reason).catch(() => {});
-                },
-              });
-              // This independent lease begins only once the response head exists.
-              // Error the receiving stream before retiring the producer facet.
-              producerTimer = setTimeout(() => {
-                if (!finish()) return;
-                bodyController.error(new Error("response_aborted"));
-                void source.cancel("response_aborted").catch(() => {});
-              }, deadlines.producerMs);
-              resolve(
-                new Response(body, {
-                  status: response.status,
-                  statusText: response.statusText,
-                  headers: response.headers,
-                }),
-              );
-              await producerDone;
+              const delivery = streamActorResponse(response, response.body, deadlines);
+              resolve(delivery.response);
+              await delivery.producerDone;
             }
           }
         } catch (error) {
