@@ -133,7 +133,7 @@ export interface ProvisionLanePorts {
 export interface CreateTakoformRoutesOptions {
   readonly authenticate: (request: Request) => Promise<TakoformHostPrincipal | null>;
   readonly engine: TakoformEngine;
-  readonly store: TakoformStore;
+  readonly store: Pick<TakoformStore, "readOperation">;
   readonly forms: FormRegistry;
   readonly bindings: BindingRegistry;
   readonly artifacts: TakoformArtifactTransport;
