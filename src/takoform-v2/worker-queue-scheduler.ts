@@ -1,8 +1,8 @@
 import type { Sql } from "../ports.ts";
 import type { QueueCustody } from "../queue-custody.ts";
+import { isV2QueueId, V2_QUEUE_ID_PREFIX, v2QueueId } from "../queue-v2-identity.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "./forms/at-least-once-queue.ts";
 import { parseQueueConsumerSpec, QUEUE_CONSUMER_FORM_URL } from "./forms/queue-consumer.ts";
-import { v2QueueId } from "./worker-queue-delivery.ts";
 
 /** One SQL page; native handlers are tracked but never awaited by the scan. */
 const PAGE = 16;
@@ -12,7 +12,6 @@ const NOTICE_PAGE = 1;
 const MAX_IN_FLIGHT = 64;
 const CHECKPOINT_SCHEMA = "takoserver.v2-queue-scheduler-checkpoint@v1" as const;
 const CONSUMER_UID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
-const QUEUE_ID = /^takoform-v2-queue:[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const DB_NOW_MS =
   "(CAST(strftime('%s', 'now') AS INTEGER) * 1000 + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER))";
 
@@ -96,14 +95,12 @@ function checkpointTuple(value: unknown): readonly [string, string, number, stri
   }
   const [sourceQueueId, sourceConsumerId, generation, targetQueueId] = tuple;
   if (
-    typeof sourceQueueId !== "string" ||
-    !QUEUE_ID.test(sourceQueueId) ||
+    !isV2QueueId(sourceQueueId) ||
     typeof sourceConsumerId !== "string" ||
     !CONSUMER_UID.test(sourceConsumerId) ||
     !Number.isSafeInteger(generation) ||
     (generation as number) < 1 ||
-    typeof targetQueueId !== "string" ||
-    !QUEUE_ID.test(targetQueueId)
+    !isV2QueueId(targetQueueId)
   )
     throw new TypeError("v2 Queue scheduler checkpoint is invalid");
   return Object.freeze([
@@ -266,7 +263,7 @@ export function createV2QueueScheduler(options: V2QueueSchedulerOptions) {
        JOIN tf_v2_operations op ON op.id = resource.last_operation
        JOIN queue_consumer_custody custody
          ON custody.consumer_id = resource.uid
-        AND custody.queue_id = 'takoform-v2-queue:' ||
+        AND custody.queue_id = '${V2_QUEUE_ID_PREFIX}' ||
           json_extract(resource.spec_json, '$.queue.resourceUid')
        WHERE resource.uid > ? AND resource.form_url = ?
          AND resource.deleted_at IS NULL AND resource.phase = 'idle'
@@ -361,9 +358,9 @@ export function createV2QueueScheduler(options: V2QueueSchedulerOptions) {
            AND source_op.status = 'succeeded' AND source_op.effect = 'complete'
            AND source_op.principal = source.principal
            AND source_op.target_key = source.target_key
-           AND ? = 'takoform-v2-queue:' ||
+           AND ? = '${V2_QUEUE_ID_PREFIX}' ||
              json_extract(source_op.accepted_spec_json, '$.queue.resourceUid')
-           AND ? = 'takoform-v2-queue:' ||
+           AND ? = '${V2_QUEUE_ID_PREFIX}' ||
              json_extract(source_op.accepted_spec_json, '$.deadLetterQueue.resourceUid')
          LIMIT 2`,
         [
@@ -440,7 +437,7 @@ export function createV2QueueScheduler(options: V2QueueSchedulerOptions) {
          JOIN tf_v2_operations consumer_op ON consumer_op.id = consumer.last_operation
          JOIN queue_consumer_custody custody
            ON custody.queue_id = ? AND custody.consumer_id = consumer.uid
-         WHERE ? = 'takoform-v2-queue:' || queue.uid
+         WHERE ? = '${V2_QUEUE_ID_PREFIX}' || queue.uid
            AND queue.form_url = ? AND queue.principal = ? AND queue.space = ?
            AND queue.target_key = ? AND queue.deleted_at IS NULL
            AND queue.phase = 'idle' AND queue.busy_operation IS NULL

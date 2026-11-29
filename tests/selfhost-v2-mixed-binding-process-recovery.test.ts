@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createAccounts } from "../src/auth.ts";
 import { migrateSqlite } from "../src/migrate-sqlite.ts";
 import { createFileObjectStore } from "../src/objects-fs.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
 import { EDGE_KV_NAMESPACE_FORM_URL } from "../src/takoform-v2/forms/edge-kv-namespace.ts";
@@ -19,7 +20,6 @@ import {
   WORKER_ENDPOINT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { type LinuxProcessIdentity, linuxProcessLiveness } from "../src/workerd-linux-process.ts";
 import { nativeEvidenceBinary } from "./helpers/native-evidence.ts";
 

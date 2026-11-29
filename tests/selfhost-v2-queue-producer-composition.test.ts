@@ -9,6 +9,7 @@ import { createAccounts } from "../src/auth.ts";
 import { migrateSqlite } from "../src/migrate-sqlite.ts";
 import { createMemoryObjectStore } from "../src/objects-mem.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createSelfhostV2QueueComposition } from "../src/selfhost-v2-queue-composition.ts";
 import { createSelfhostV2WorkerComposition } from "../src/selfhost-v2-worker-composition.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
@@ -21,7 +22,6 @@ import {
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
 import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-admission.ts";
-import { v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { v2ServiceTargetName } from "../src/takoform-v2/worker-service-resolution.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
 import { internalHostname } from "../src/workerd-runtime.ts";

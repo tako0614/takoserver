@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { migrateSqlite } from "../src/migrate-sqlite.ts";
 import type { JsonObject } from "../src/ports.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createSelfhostV2QueueComposition } from "../src/selfhost-v2-queue-composition.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
@@ -31,7 +32,6 @@ import type { V2WorkerPublicationResolution } from "../src/takoform-v2/worker-pu
 import {
   cancelV2QueueBatchBeforeSend,
   createV2QueueDelivery,
-  v2QueueId,
 } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
 import { spawnWorkerdWithParentDeath } from "../src/workerd-linux-process.ts";

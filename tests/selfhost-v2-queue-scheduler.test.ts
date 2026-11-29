@@ -7,6 +7,7 @@ import { MIGRATIONS } from "../src/db-schema.ts";
 import type { JsonObject, SqlParam } from "../src/ports.ts";
 import { createV2QueueScheduler } from "../src/provider-extension.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createSelfhostV2QueueScheduler } from "../src/selfhost-v2-queue-scheduler.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
@@ -25,7 +26,6 @@ import type { V2QueueConsumerCapability } from "../src/takoform-v2/worker-queue-
 import {
   authorizeV2QueueBatchSend,
   createV2QueueDelivery,
-  v2QueueId,
 } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { migratedDatabase, writeMigratedDatabaseFile } from "./helpers/migrated-database.ts";
 

@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { V2_QUEUE_ID_PREFIX } from "../queue-v2-identity.ts";
 import {
   SELFHOST_DATA_PLANE_CONTENT_TYPE,
   SELFHOST_DATA_PLANE_PROTOCOL,
@@ -158,7 +159,7 @@ export function createSelfhostV2QueueProducerBroker(options: SelfhostV2QueueProd
       resolution.identity.space !== grant.space ||
       resolution.identity.targetKey !== grant.targetKey ||
       resolution.identity.resourceUid !== selected.resourceUid ||
-      resolution.target.queueId !== `takoform-v2-queue:${selected.resourceUid}` ||
+      resolution.target.queueId !== `${V2_QUEUE_ID_PREFIX}${selected.resourceUid}` ||
       typeof resolution.vector !== "string" ||
       resolution.vector.length === 0
     )

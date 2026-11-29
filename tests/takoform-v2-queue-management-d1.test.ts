@@ -3,6 +3,7 @@ import { Miniflare } from "miniflare";
 import { MIGRATIONS } from "../src/db-schema.ts";
 import type { Sql } from "../src/ports.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createD1Sql } from "../src/sql-d1.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
@@ -25,7 +26,6 @@ import {
   createV2QueueDelivery,
   readV2QueueBatchSQLiteCustody,
   recordV2QueueBatchTerminal,
-  v2QueueId,
 } from "../src/takoform-v2/worker-queue-delivery.ts";
 
 function splitMigration(source: string): readonly string[] {

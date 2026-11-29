@@ -10,6 +10,7 @@ import {
   SELFHOST_DATA_PLANE_QUEUE_PATH,
 } from "../src/providers/selfhost-worker-wrapper.ts";
 import { createQueueCustody } from "../src/queue-custody.ts";
+import { v2QueueId } from "../src/queue-v2-identity.ts";
 import { createD1Sql } from "../src/sql-d1.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "../src/takoform-v2/forms/at-least-once-queue.ts";
@@ -19,7 +20,7 @@ import {
   MODULE_WORKER_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { authorizeV2QueueBatchSend, v2QueueId } from "../src/takoform-v2/worker-queue-delivery.ts";
+import { authorizeV2QueueBatchSend } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { migratedDatabase } from "./helpers/migrated-database.ts";
 
 const TARGET = "v2-queue-producer-custody";
