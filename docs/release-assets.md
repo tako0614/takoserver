@@ -448,10 +448,10 @@ that two builds of the same source produce the same bytes:
 
 ```sh
 cd services/workflow-execution-guard
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=go1.26.10 \
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOTOOLCHAIN=go1.26.11 \
   go build -trimpath -buildvcs=false -ldflags=-buildid= \
   -o /usr/local/libexec/takoserver/workflow-execution-guard ./cmd/workflow-execution-guard
-go version -m /usr/local/libexec/takoserver/workflow-execution-guard   # go1.26.10, -trimpath=true, CGO_ENABLED=0
+go version -m /usr/local/libexec/takoserver/workflow-execution-guard   # go1.26.11, -trimpath=true, CGO_ENABLED=0
 ```
 
 On 2026-10-11, from source commit `5f4f2eef` with Go 1.26.9, the same flags
