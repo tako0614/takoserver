@@ -1,5 +1,5 @@
+import { isEdgeFormsApiVersion } from "../form-ref.ts";
 import type { JsonObject } from "../ports.ts";
-import { isEdgeFormsApiVersion } from "./edge-family.ts";
 import type { InstalledTakoformForm, TakoformDiagnostic } from "./types.ts";
 
 /** Semantic rules that a JSON Schema cannot express for these mapped Edge Forms. */

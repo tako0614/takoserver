@@ -1,6 +1,6 @@
+import { isEdgeFormsApiVersion } from "../form-ref.ts";
 import { canonicalJson } from "../json.ts";
 import type { JsonObject } from "../ports.ts";
-import { isEdgeFormsApiVersion } from "./edge-family.ts";
 import { exclusiveRelationClaimKey, type TakoformStoredRelation } from "./relations.ts";
 import type { TakoformStore } from "./store.ts";
 import type { TakoformCondition, TakoformStoredResource } from "./types.ts";
