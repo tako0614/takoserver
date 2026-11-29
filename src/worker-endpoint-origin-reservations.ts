@@ -2950,19 +2950,13 @@ function reservationRow(row: Row): ReservationRow {
   const createdAt = safeInteger(row.created_at);
   const updatedAt = safeInteger(row.updated_at);
   const releasedAt = nullableSafeInteger(row.released_at);
-  const legacyShape =
-    reservationFormat === LEGACY_WORKER_ENDPOINT_ORIGIN_RESERVATION_FORMAT &&
-    requested === null &&
-    validSpace(legacySpace) &&
-    validResourceName(legacyWorkerName) &&
-    validResourceName(legacyEndpointName);
-  const currentShape =
-    reservationFormat === WORKER_ENDPOINT_ORIGIN_RESERVATION_FORMAT &&
-    requested !== null &&
-    requestedSubdomain.test(requested) &&
-    legacySpace === null &&
-    legacyWorkerName === null &&
-    legacyEndpointName === null;
+  const validShape = validReservationShape(
+    reservationFormat,
+    legacySpace,
+    legacyWorkerName,
+    legacyEndpointName,
+    requested,
+  );
   const unboundWorker =
     boundSpace === null &&
     boundWorkerName === null &&
@@ -2984,8 +2978,12 @@ function reservationRow(row: Row): ReservationRow {
   if (
     !validOpaque(organizationId) ||
     !validOpaque(reservationId) ||
-    (!legacyShape && !currentShape) ||
-    !liveOrTerminalState(state) ||
+    !validShape ||
+    !liveOrTerminalState(state)
+  ) {
+    throw new WorkerEndpointOriginReservationError("backend_unavailable", 503);
+  }
+  if (
     revision < 1 ||
     !dateEpochMilliseconds(createdAt) ||
     !dateEpochMilliseconds(expiresAt) ||
@@ -2993,13 +2991,21 @@ function reservationRow(row: Row): ReservationRow {
     expiresAt <= createdAt ||
     updatedAt < createdAt ||
     requestedTtl < MINIMUM_TTL_SECONDS ||
-    requestedTtl > MAXIMUM_TTL_SECONDS ||
+    requestedTtl > MAXIMUM_TTL_SECONDS
+  ) {
+    throw new WorkerEndpointOriginReservationError("backend_unavailable", 503);
+  }
+  if (
     !canonicalOrigin(canonicalPublicOrigin) ||
     canonicalPublicOrigin.length > 2_048 ||
     !boundedText(providerPackRef, 255) ||
     !boundedText(providerInstallationRef, 255) ||
     !boundedText(offeringId, 255) ||
-    !digest.test(offeringDigest) ||
+    !validOfferingDigest(offeringDigest)
+  ) {
+    throw new WorkerEndpointOriginReservationError("backend_unavailable", 503);
+  }
+  if (
     (!unboundWorker && !boundWorker) ||
     (!unboundEndpoint && !boundEndpoint) ||
     (boundEndpoint && !boundWorker) ||
@@ -3014,7 +3020,7 @@ function reservationRow(row: Row): ReservationRow {
   return {
     organization_id: organizationId,
     reservation_id: reservationId,
-    reservation_format: reservationFormat as ReservationFormat,
+    reservation_format: reservationFormat,
     legacy_space: legacySpace,
     legacy_worker_name: legacyWorkerName,
     legacy_endpoint_name: legacyEndpointName,
@@ -3023,7 +3029,7 @@ function reservationRow(row: Row): ReservationRow {
     provider_pack_ref: providerPackRef,
     provider_installation_ref: providerInstallationRef,
     offering_id: offeringId,
-    offering_digest: offeringDigest as `sha256:${string}`,
+    offering_digest: offeringDigest,
     requested_ttl_seconds: requestedTtl,
     expires_at: expiresAt,
     state,
@@ -3598,6 +3604,33 @@ function validResourceName(value: string | null): value is string {
 
 function validOpaque(value: string | null): value is string {
   return value !== null && opaqueId.test(value);
+}
+
+function validReservationShape(
+  format: string,
+  legacySpace: string | null,
+  legacyWorkerName: string | null,
+  legacyEndpointName: string | null,
+  requested: string | null,
+): format is ReservationFormat {
+  const legacyShape =
+    format === LEGACY_WORKER_ENDPOINT_ORIGIN_RESERVATION_FORMAT &&
+    requested === null &&
+    validSpace(legacySpace) &&
+    validResourceName(legacyWorkerName) &&
+    validResourceName(legacyEndpointName);
+  const currentShape =
+    format === WORKER_ENDPOINT_ORIGIN_RESERVATION_FORMAT &&
+    requested !== null &&
+    requestedSubdomain.test(requested) &&
+    legacySpace === null &&
+    legacyWorkerName === null &&
+    legacyEndpointName === null;
+  return legacyShape || currentShape;
+}
+
+function validOfferingDigest(value: string): value is `sha256:${string}` {
+  return digest.test(value);
 }
 
 function boundedText(value: string, maximumLength: number): boolean {

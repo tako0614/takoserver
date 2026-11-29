@@ -1164,6 +1164,70 @@ test("fails closed when durable origin state is corrupted", async () => {
   });
 });
 
+test("refuses malformed reservation identity, metadata, binding, and lifecycle rows", async () => {
+  const durable = createReservationV2Sql();
+  let corrupt: Record<string, unknown> | null = null;
+  const sql: Sql = {
+    ...durable,
+    async query(statement, params) {
+      const rows = await durable.query(statement, params);
+      if (!corrupt || !statement.includes("SELECT * FROM worker_endpoint_origin_reservations")) {
+        return rows;
+      }
+      return rows.map((row) => ({ ...row, ...corrupt }));
+    },
+  };
+  const { authority } = fixture({ sql });
+  await authority.prepare({
+    organizationId: "org_01",
+    reservationId: "reservation_01",
+    requestedSubdomain: REQUESTED_SUBDOMAIN,
+    expiresInSeconds: 600,
+  });
+  expect(await authority.read("org_01", "reservation_01")).toMatchObject({
+    status: "prepared",
+  });
+
+  const worker = {
+    bound_space: TARGET.space,
+    bound_worker_name: TARGET.workerName,
+    worker_resource_uid: "uid-worker-01",
+    worker_resource_revision: "1",
+  };
+  const endpoint = {
+    bound_endpoint_name: TARGET.endpointName,
+    endpoint_resource_uid: "uid-endpoint-01",
+    endpoint_resource_revision: "1",
+  };
+  const invalidRows: readonly Record<string, unknown>[] = [
+    { organization_id: "" },
+    { reservation_id: "" },
+    { reservation_format: "unknown" },
+    { legacy_space: TARGET.space },
+    { requested_subdomain: null },
+    { requested_subdomain: "-invalid" },
+    { offering_digest: "sha256:invalid" },
+    { requested_ttl_seconds: 59 },
+    { updated_at: 0 },
+    { worker_resource_uid: "uid-worker-01" },
+    { ...worker, state: "prepared" },
+    { ...endpoint },
+    { ...worker, endpoint_resource_uid: "uid-endpoint-01" },
+    { ...worker, ...endpoint, state: "bound", endpoint_resource_revision: "0" },
+    { state: "bound" },
+    { state: "activated", ...worker },
+    { state: "released" },
+    { released_at: Date.parse("2026-08-31T12:00:00.000Z") },
+  ];
+  for (const mutation of invalidRows) {
+    corrupt = mutation;
+    await expect(authority.read("org_01", "reservation_01")).rejects.toMatchObject({
+      code: "backend_unavailable",
+      status: 503,
+    });
+  }
+});
+
 test("expiry cannot release an origin retained by a deactivated endpoint", async () => {
   const { authority, sql, advance } = fixture();
   await authority.prepare({
