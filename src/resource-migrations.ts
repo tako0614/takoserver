@@ -835,22 +835,10 @@ export function createResourceMigrationService(options: {
       const persistExportTicket = async (
         ticket: TransferExportReceipt | TransferOperationTicket<TransferExportReceipt>,
       ): Promise<MigrationTransferExecution<TransferExportReceipt>> => {
-        if ("phase" in ticket && ticket.phase === "failed") {
-          throw new ResourceMigrationError("backend_unavailable");
-        }
-        const execution: MigrationTransferExecution<TransferExportReceipt> =
-          "phase" in ticket && ticket.phase === "running"
-            ? {
-                phase: "running",
-                operationId: exportOperationId,
-                handle: ticket.handle,
-                pollAfterMs: ticket.pollAfterMs,
-              }
-            : {
-                phase: "succeeded",
-                operationId: exportOperationId,
-                receipt: "phase" in ticket ? ticket.receipt : ticket,
-              };
+        const execution = transferExecutionFromTicket(
+          exportOperationId,
+          transferReceiptTicket(ticket),
+        );
         if (execution.phase === "succeeded") {
           await recordEffect({
             tenantId,
@@ -919,24 +907,10 @@ export function createResourceMigrationService(options: {
       const persistImportTicket = async (
         ticket: Awaited<ReturnType<TransferEndpoint["import"]>>,
       ): Promise<MigrationTransferExecution<TransferImportReceipt>> => {
-        if (ticket !== undefined && ticket.phase === "failed") {
-          throw new ResourceMigrationError("backend_unavailable");
-        }
-        const execution: MigrationTransferExecution<TransferImportReceipt> =
-          ticket === undefined
-            ? { phase: "succeeded", operationId: importOperationId, receipt: {} }
-            : ticket.phase === "running"
-              ? {
-                  phase: "running",
-                  operationId: importOperationId,
-                  handle: ticket.handle,
-                  pollAfterMs: ticket.pollAfterMs,
-                }
-              : {
-                  phase: "succeeded",
-                  operationId: importOperationId,
-                  receipt: ticket.receipt,
-                };
+        const execution = transferExecutionFromTicket<TransferImportReceipt>(
+          importOperationId,
+          ticket === undefined ? { phase: "succeeded", receipt: {} } : ticket,
+        );
         if (execution.phase === "succeeded") {
           await recordEffect({
             tenantId,
@@ -1031,22 +1005,10 @@ export function createResourceMigrationService(options: {
       const persistVerificationTicket = async (
         ticket: TransferVerificationReceipt | TransferOperationTicket<TransferVerificationReceipt>,
       ): Promise<MigrationTransferExecution<TransferVerificationReceipt>> => {
-        if ("phase" in ticket && ticket.phase === "failed") {
-          throw new ResourceMigrationError("backend_unavailable");
-        }
-        const execution: MigrationTransferExecution<TransferVerificationReceipt> =
-          "phase" in ticket && ticket.phase === "running"
-            ? {
-                phase: "running",
-                operationId: verificationOperationId,
-                handle: ticket.handle,
-                pollAfterMs: ticket.pollAfterMs,
-              }
-            : {
-                phase: "succeeded",
-                operationId: verificationOperationId,
-                receipt: "phase" in ticket ? ticket.receipt : ticket,
-              };
+        const execution = transferExecutionFromTicket(
+          verificationOperationId,
+          transferReceiptTicket(ticket),
+        );
         if (execution.phase === "succeeded") {
           await recordEffect({
             tenantId,
@@ -2183,6 +2145,28 @@ function migrationExecutionProgress(value: unknown): MigrationExecutionProgress 
     ...(imported === true ? { imported: true } : {}),
     ...(verificationReceipt ? { verification: verificationReceipt } : {}),
   };
+}
+
+function transferReceiptTicket<Receipt extends TransferExportReceipt | TransferVerificationReceipt>(
+  result: Receipt | TransferOperationTicket<Receipt>,
+): TransferOperationTicket<Receipt> {
+  return "phase" in result ? result : { phase: "succeeded", receipt: result };
+}
+
+function transferExecutionFromTicket<Receipt>(
+  operationId: string,
+  ticket: TransferOperationTicket<Receipt>,
+): MigrationTransferExecution<Receipt> {
+  if (ticket.phase === "failed") throw new ResourceMigrationError("backend_unavailable");
+  if (ticket.phase === "running") {
+    return {
+      phase: "running",
+      operationId,
+      handle: ticket.handle,
+      pollAfterMs: ticket.pollAfterMs,
+    };
+  }
+  return { phase: "succeeded", operationId, receipt: ticket.receipt };
 }
 
 function isTransferExecution<Receipt>(
