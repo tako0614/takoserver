@@ -584,6 +584,11 @@ const LAYERS: readonly Layer[] = [
     may: ["core"],
   },
   {
+    name: "domain",
+    match: /^src\/worker-endpoint-provider-origin\.ts$/u,
+    may: ["domain"],
+  },
+  {
     // Pure closed browser-route selector; it imports no runtime authority.
     name: "domain",
     match: /^src\/financial-hosted-browser-selector\.ts$/u,

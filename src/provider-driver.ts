@@ -72,11 +72,15 @@ import { TakoformHostError } from "./takoform/types.ts";
 import { increment } from "./takoform/wire.ts";
 import { validateClassHolderRuntime } from "./takoform/worker-runtime-contract.ts";
 import type { WorkerClassRuntime } from "./worker-class-runtime-port.ts";
-import {
-  type WorkerEndpointOriginAssignment,
-  WorkerEndpointOriginReservationError,
-  type WorkerEndpointOriginReservations,
+import type {
+  WorkerEndpointOriginAssignment,
+  WorkerEndpointOriginReservations,
 } from "./worker-endpoint-origin-reservations.ts";
+import {
+  assignWorkerEndpointOrigin,
+  endpointReservationHostError,
+  readWorkerEndpointAssignment,
+} from "./worker-endpoint-provider-origin.ts";
 
 type TakoformImportSelectionWithRelations = Extract<
   TakoformImportSelection,
@@ -2061,58 +2065,50 @@ export function createProviderDriver(
         providerIdentity,
         standardServices,
       } = preflight;
-      let endpointAssignment: WorkerEndpointOriginAssignment | undefined;
-      let endpointPreflight:
-        | {
-            readonly reservations: NonNullable<typeof originReservations>;
-            readonly worker: TakoformStoredResource;
-          }
-        | undefined;
-      if (input.form.identity.formRef.kind === "WorkerEndpoint") {
-        endpointPreflight = await definitiveProviderPreflight(() => {
-          if (!originReservations) {
-            throw new TakoformHostError("unsupported_capability", 422);
-          }
-          const workerRelations = input.relations.filter(
-            (relation) =>
-              relation.pointer === "/worker" &&
-              relation.relation === "/worker" &&
-              relation.resource.kind === "ModuleWorker",
-          );
-          const worker = workerRelations.length === 1 ? workerRelations[0]?.resource : undefined;
-          if (!worker || worker.metadata.space !== input.space) {
-            throw new TakoformHostError("invalid_argument", 400);
-          }
-          return { reservations: originReservations, worker };
-        });
-        const { reservations, worker } = endpointPreflight;
-        if (current) {
-          endpointAssignment = await definitiveProviderPreflight(async () => {
-            let assignment: WorkerEndpointOriginAssignment | null;
-            try {
-              assignment = await reservations.endpointAssignment(input.tenantId, input.resourceUid);
-            } catch (error) {
-              throw endpointReservationHostError(error);
-            }
-            if (
-              !assignment ||
-              (input.workerEndpointOriginReservationId !== undefined &&
-                input.workerEndpointOriginReservationId !== assignment.reservationId) ||
-              assignment.endpoint.space !== input.space ||
-              assignment.endpoint.name !== input.name ||
-              assignment.endpoint.uid !== input.resourceUid ||
-              assignment.worker.name !== worker.metadata.name ||
-              assignment.worker.uid !== worker.metadata.uid ||
-              assignment.worker.revision !== worker.metadata.revision ||
-              assignment.placement.providerPackRef !== provider.id ||
-              assignment.placement.providerInstallationRef !== providerInstallationRef
-            ) {
-              throw new TakoformHostError("resource_busy", 409);
-            }
-            return assignment;
-          });
-        }
-      }
+      const endpointPreflight =
+        input.form.identity.formRef.kind === "WorkerEndpoint"
+          ? await definitiveProviderPreflight(() => {
+              if (!originReservations) {
+                throw new TakoformHostError("unsupported_capability", 422);
+              }
+              const workerRelations = input.relations.filter(
+                (relation) =>
+                  relation.pointer === "/worker" &&
+                  relation.relation === "/worker" &&
+                  relation.resource.kind === "ModuleWorker",
+              );
+              const worker =
+                workerRelations.length === 1 ? workerRelations[0]?.resource : undefined;
+              if (!worker || worker.metadata.space !== input.space) {
+                throw new TakoformHostError("invalid_argument", 400);
+              }
+              return {
+                reservations: originReservations,
+                worker,
+                endpoint: {
+                  tenantId: input.tenantId,
+                  space: input.space,
+                  name: input.name,
+                  uid: input.resourceUid,
+                  providerPackRef: provider.id,
+                  providerInstallationRef,
+                },
+              };
+            })
+          : undefined;
+      let endpointAssignment =
+        endpointPreflight && current
+          ? await definitiveProviderPreflight(() =>
+              readWorkerEndpointAssignment(
+                endpointPreflight.reservations,
+                endpointPreflight.endpoint,
+                {
+                  worker: endpointPreflight.worker.metadata,
+                  reservationId: input.workerEndpointOriginReservationId,
+                },
+              ),
+            )
+          : undefined;
       // Runtime Binding import/export calls are extension callbacks, not a
       // provider-mutation certainty boundary. Even though this projection is
       // intended to be read-only, an adapter throw cannot prove it had no
@@ -2160,73 +2156,12 @@ export function createProviderDriver(
         }
       }
       if (endpointPreflight && !current) {
-        const { reservations, worker } = endpointPreflight;
-        // A reservation supplied by the caller is the reseller lane's
-        // authority: it sold a name and held it before the Resource graph
-        // existed. An ordinary organization API key has no such input — the
-        // released provider's `takoform_worker_endpoint` accepts only `name`
-        // and `worker` — so on an installation whose endpoint address is
-        // derived from the Worker anyway, the Host reserves on the caller's
-        // behalf. Without that, no ordinary key could ever create a
-        // WorkerEndpoint at all, and the 14th resource of a Worker graph was
-        // unreachable.
-        let reservationId = input.workerEndpointOriginReservationId;
-        if (reservationId === undefined) {
-          let minted: Awaited<ReturnType<typeof reservations.mintForWorker>>;
-          try {
-            // No Offering is named here on purpose. `offering` in this branch
-            // is always the WorkerEndpoint's, and a reservation is placed on
-            // the ModuleWorker's — the authority reads that off the Worker's
-            // own active Deployment, which is the placement everything
-            // downstream compares against.
-            minted = await reservations.mintForWorker({
-              organizationId: input.tenantId,
-              space: input.space,
-              workerName: worker.metadata.name,
-              workerResourceUid: worker.metadata.uid,
-            });
-          } catch (error) {
-            throw endpointReservationHostError(error);
-          }
-          // No derived address on this installation: the reservation really
-          // is the caller's to supply, and there is nothing to mint. Runtime
-          // Binding callbacks already ran, so this is intentionally unbranded.
-          if (!minted) throw new TakoformHostError("unsupported_capability", 422);
-          reservationId = minted.reservationId;
-        } else {
-          try {
-            // A supplied reservation is only prepared until this exact
-            // WorkerEndpoint create. Bind it to the resolved Ready Worker
-            // before assigning the endpoint witness or crossing into the
-            // Provider. Host-minted reservations are already bound by
-            // `mintForWorker`, so they intentionally skip this transition.
-            await reservations.bind({
-              organizationId: input.tenantId,
-              reservationId,
-              space: input.space,
-              workerName: worker.metadata.name,
-              workerResourceUid: worker.metadata.uid,
-            });
-          } catch (error) {
-            throw endpointReservationHostError(error);
-          }
-        }
-        try {
-          endpointAssignment = await reservations.assignEndpoint({
-            organizationId: input.tenantId,
-            reservationId,
-            space: input.space,
-            endpointName: input.name,
-            endpointResourceUid: input.resourceUid,
-            endpointResourceRevision: "1",
-            workerName: worker.metadata.name,
-            workerResourceUid: worker.metadata.uid,
-            providerPackRef: provider.id,
-            providerInstallationRef,
-          });
-        } catch (error) {
-          throw endpointReservationHostError(error);
-        }
+        endpointAssignment = await assignWorkerEndpointOrigin(
+          endpointPreflight.reservations,
+          endpointPreflight.endpoint,
+          endpointPreflight.worker.metadata,
+          input.workerEndpointOriginReservationId,
+        );
       }
       const providerInput = {
         operationId: input.operationId,
@@ -2511,25 +2446,14 @@ export function createProviderDriver(
             if (!originReservations) {
               throw new TakoformHostError("unsupported_capability", 422);
             }
-            try {
-              endpointAssignment = await originReservations.endpointAssignment(
-                input.tenantId,
-                input.resourceUid,
-              );
-            } catch (error) {
-              throw endpointReservationHostError(error);
-            }
-            if (
-              !endpointAssignment ||
-              endpointAssignment.endpoint.space !== input.resource.metadata.space ||
-              endpointAssignment.endpoint.name !== input.resource.metadata.name ||
-              endpointAssignment.endpoint.uid !== input.resourceUid ||
-              endpointAssignment.placement.providerPackRef !== deployment.providerPackRef ||
-              endpointAssignment.placement.providerInstallationRef !==
-                deployment.providerInstallationRef
-            ) {
-              throw new TakoformHostError("resource_busy", 409);
-            }
+            endpointAssignment = await readWorkerEndpointAssignment(originReservations, {
+              tenantId: input.tenantId,
+              space: input.resource.metadata.space,
+              name: input.resource.metadata.name,
+              uid: input.resourceUid,
+              providerPackRef: deployment.providerPackRef,
+              providerInstallationRef: deployment.providerInstallationRef,
+            });
           }
           return { deployment, provider, offering, endpointAssignment };
         });
@@ -3284,28 +3208,6 @@ function sameForm(left: TakoformV1Alpha3FormRef, right: TakoformV1Alpha3FormRef)
     left.definitionVersion === right.definitionVersion &&
     left.schemaDigest === right.schemaDigest
   );
-}
-
-function endpointReservationHostError(error: unknown): TakoformHostError {
-  if (!(error instanceof WorkerEndpointOriginReservationError)) {
-    return new TakoformHostError("backend_unavailable", 503);
-  }
-  // A reservation refusal that names this deployment's own configuration
-  // carries its sentence across: the code alone tells an operator that
-  // something about the Host is wrong and nothing about which knob to turn.
-  const detail = error.publicMessage;
-  switch (error.code) {
-    case "invalid_argument":
-      return new TakoformHostError("invalid_argument", 400, undefined, detail);
-    case "not_found":
-      return new TakoformHostError("resource_not_found", 404, undefined, detail);
-    case "conflict":
-      return new TakoformHostError("resource_busy", 409, undefined, detail);
-    case "unsupported_capability":
-      return new TakoformHostError("unsupported_capability", 422, undefined, detail);
-    case "backend_unavailable":
-      return new TakoformHostError("backend_unavailable", 503, undefined, detail);
-  }
 }
 
 export function failureToWire(code: string): [string, number] {

@@ -1101,6 +1101,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/worker-aggregate.ts",
       "src/takoform/worker-runtime-contract.ts",
       "src/worker-endpoint-origin-reservations.ts",
+      "src/worker-endpoint-provider-origin.ts",
       "src/workflow-resource-lifecycle.ts",
     ];
     expect(publicFormIdentityAuthorityPaths()).toEqual(expected);
