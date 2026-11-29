@@ -123,7 +123,9 @@ export interface WorkflowInstancesOptions {
 
 export interface WorkflowInstances {
   create(scope: WorkflowScope, input?: WorkflowCreateInput): Promise<WorkflowCreateResult>;
+  /** Settle any elapsed lifetime through storage before returning the handle. */
   get(scope: WorkflowScope, id: string): Promise<WorkflowInstanceHandle>;
+  /** Settle any elapsed lifetime through storage before returning the status. */
   status(scope: WorkflowScope, id: string): Promise<WorkflowInstanceStatusResult>;
   sendEvent(scope: WorkflowScope, id: string, input: WorkflowEventInput): Promise<void>;
   terminate(scope: WorkflowScope, id: string): Promise<void>;
@@ -386,10 +388,7 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
       const normalizedScope = normalizeScope(scope);
       const normalizedId = inputIdentifier(id, "instance id");
       return await withBackend(async () => {
-        const timestamp = now();
-        await settleExpired(normalizedScope, normalizedId, timestamp);
-        const current = await visibleInstance(normalizedScope, normalizedId, timestamp);
-        if (!current) throw new WorkflowInstanceError("unknown_instance");
+        await requireSettledInstance(normalizedScope, normalizedId, now());
         return { id: normalizedId };
       });
     },
@@ -398,10 +397,7 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
       const normalizedScope = normalizeScope(scope);
       const normalizedId = inputIdentifier(id, "instance id");
       return await withBackend(async () => {
-        const timestamp = now();
-        await settleExpired(normalizedScope, normalizedId, timestamp);
-        const current = await visibleInstance(normalizedScope, normalizedId, timestamp);
-        if (!current) throw new WorkflowInstanceError("unknown_instance");
+        const current = await requireSettledInstance(normalizedScope, normalizedId, now());
         return materializeStatus(current);
       });
     },
@@ -412,9 +408,7 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
       const event = prepareEventInput(input);
       await withBackend(async () => {
         const timestamp = now();
-        await settleExpired(normalizedScope, normalizedId, timestamp);
-        const current = await visibleInstance(normalizedScope, normalizedId, timestamp);
-        if (!current) throw new WorkflowInstanceError("unknown_instance");
+        const current = await requireSettledInstance(normalizedScope, normalizedId, timestamp);
         if (TERMINAL_STATUSES.has(current.status)) {
           throw new WorkflowInstanceError("instance_terminal");
         }
@@ -502,9 +496,7 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
       const normalizedId = inputIdentifier(id, "instance id");
       await withBackend(async () => {
         const timestamp = now();
-        await settleExpired(normalizedScope, normalizedId, timestamp);
-        const current = await visibleInstance(normalizedScope, normalizedId, timestamp);
-        if (!current) throw new WorkflowInstanceError("unknown_instance");
+        const current = await requireSettledInstance(normalizedScope, normalizedId, timestamp);
         // Terminate is deliberately idempotent for every retained terminal
         // state, including a retry after a lost response.
         if (TERMINAL_STATUSES.has(current.status)) return;
@@ -915,6 +907,17 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
         WORKFLOW_MAX_PENDING_EVENT_BYTES,
       ],
     };
+  }
+
+  async function requireSettledInstance(
+    scope: WorkflowScope,
+    instanceId: string,
+    timestamp: number,
+  ): Promise<StoredWorkflowInstance> {
+    await settleExpired(scope, instanceId, timestamp);
+    const current = await visibleInstance(scope, instanceId, timestamp);
+    if (!current) throw new WorkflowInstanceError("unknown_instance");
+    return current;
   }
 
   async function settleExpired(
