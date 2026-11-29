@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "./artifact-blob-key.ts";
 import {
   deterministicIntegrationE2eApiKeyIds,
   INTEGRATION_E2E_API_KEY_DEFAULT_TTL_SECONDS,
@@ -1177,7 +1178,7 @@ async function inspectInitialState(
   const candidateEtags: string[] = [];
   let presentBlobs = 0;
   for (const memberDigest of request.memberDigests) {
-    const stored = await options.objects.head(blobKey(memberDigest));
+    const stored = await options.objects.head(artifactBlobObjectKey(memberDigest));
     if (!stored || stored.etag.length < 1 || stored.etag.length > 512) continue;
     presentBlobs += 1;
     candidateEtags.push(stored.etag);
@@ -1503,7 +1504,7 @@ async function inspectPreparedState(
     });
   }
 
-  const head = await options.objects.head(blobKey(next.digest));
+  const head = await options.objects.head(artifactBlobObjectKey(next.digest));
   if (next.detailState === "delete_started") {
     return await inspectIndeterminateDelete(
       options,
@@ -2507,7 +2508,8 @@ async function blobPresence(
   digests: readonly Digest[],
 ): Promise<ReadonlyMap<Digest, boolean>> {
   const result = new Map<Digest, boolean>();
-  for (const item of digests) result.set(item, (await objects.head(blobKey(item))) !== null);
+  for (const item of digests)
+    result.set(item, (await objects.head(artifactBlobObjectKey(item))) !== null);
   return result;
 }
 
@@ -2539,10 +2541,6 @@ function manifestMemberDigests(value: unknown): readonly Digest[] {
     }
   }
   return [...new Set(members)].sort(compare);
-}
-
-function blobKey(value: Digest): string {
-  return `art/${value.slice("sha256:".length)}`;
 }
 
 function artifactKind(value: unknown): "manifest" | "blob" {

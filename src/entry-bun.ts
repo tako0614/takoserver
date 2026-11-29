@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createActorResourceGraphReader } from "./actor-resource-graph.ts";
 import { buildApp, createAppResourceStoreBundle } from "./app.ts";
+import { artifactBlobObjectKey } from "./artifact-blob-key.ts";
 import { parseBillingConfig } from "./billing-config.ts";
 import { buildEdgeForms } from "./edge-forms.ts";
 import {
@@ -850,7 +851,7 @@ const dataPlanes =
 const providerArtifacts = {
   manifest: (tenantRef: string, digest: string) => artifactStore.resolveManifest(tenantRef, digest),
   async blob(digest: string) {
-    const stored = await objects.get(`art/${digest.slice("sha256:".length)}`);
+    const stored = await objects.get(artifactBlobObjectKey(digest));
     return stored ? new Uint8Array(await new Response(stored.body).arrayBuffer()) : null;
   },
 };

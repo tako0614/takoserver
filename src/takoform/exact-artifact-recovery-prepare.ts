@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
 import {
   ARTIFACT_RECOVERY_QUARANTINE_MILLISECONDS,
   type ExactArtifactRecoveryPreparation,
@@ -74,7 +75,7 @@ export async function prepareExactArtifactRecoveryGroup(
     if (!memberDigest || !expectedEtag) {
       throw new Error("artifact recovery exact object evidence is incomplete");
     }
-    const stored = await objects.head(blobKey(memberDigest));
+    const stored = await objects.head(artifactBlobObjectKey(memberDigest));
     if (!stored || stored.etag !== expectedEtag) {
       throw new Error("artifact recovery exact object set changed before prepare");
     }
@@ -551,8 +552,4 @@ function artifactRecoveryGuardToken(randomId: string): string {
   const suffix = randomId.replace(/[^A-Za-z0-9._-]/gu, "").slice(0, 96);
   if (suffix.length === 0) throw new Error("artifact recovery guard id is empty");
   return `arg_${suffix}`;
-}
-
-function blobKey(digest: string): string {
-  return `art/${digest.slice("sha256:".length)}`;
 }

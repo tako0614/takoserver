@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createActorResourceGraphReader } from "../src/actor-resource-graph.ts";
 import { createAppResourceStoreBundle } from "../src/app.ts";
+import { artifactBlobObjectKey } from "../src/artifact-blob-key.ts";
 import { buildEdgeForms } from "../src/edge-forms.ts";
 import { canonicalDigest } from "../src/json.ts";
 import { createFileObjectStore } from "../src/objects-fs.ts";
@@ -396,7 +397,7 @@ export async function runSelfhostFormAdmissionCli(args: readonly string[]): Prom
       manifest: (tenantRef: string, digest: string) =>
         artifactStore.resolveManifest(tenantRef, digest),
       async blob(digest: string) {
-        const stored = await objects.get(`art/${digest.slice("sha256:".length)}`);
+        const stored = await objects.get(artifactBlobObjectKey(digest));
         return stored ? new Uint8Array(await new Response(stored.body).arrayBuffer()) : null;
       },
     };

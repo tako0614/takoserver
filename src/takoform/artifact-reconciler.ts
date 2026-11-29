@@ -1,3 +1,8 @@
+import {
+  ARTIFACT_BLOB_OBJECT_PREFIX,
+  artifactBlobDigestFromKey,
+  artifactBlobObjectKey,
+} from "../artifact-blob-key.ts";
 import { bytesDigest } from "../json.ts";
 import type { Clock, ObjectStoreAccess, Row, Sql, SqlStatement, SqlWrite } from "../ports.ts";
 import { SqlError } from "../ports.ts";
@@ -205,7 +210,7 @@ export function createTakoformArtifactReconciler(
         const digest = digestColumn(row, "blob_digest");
         afterTenant = tenantId;
         afterDigest = digest;
-        if (await objects.head(blobKey(digest))) existing.push({ tenantId, digest });
+        if (await objects.head(artifactBlobObjectKey(digest))) existing.push({ tenantId, digest });
         if (existing.length === limit) break;
       }
       if (rows.length < MAXIMUM_SWEEP_LIMIT) break;
@@ -396,15 +401,14 @@ export function createTakoformArtifactReconciler(
     try {
       while (true) {
         const page = await objects.list({
-          prefix: "art/",
+          prefix: ARTIFACT_BLOB_OBJECT_PREFIX,
           limit: MAXIMUM_SWEEP_LIMIT,
           ...(cursor === undefined ? {} : { cursor }),
         });
         scannedObjects += page.objects.length;
         const valid = page.objects
-          .map((object) => /^art\/([0-9a-f]{64})$/u.exec(object.key)?.[1] ?? null)
-          .filter((digest): digest is string => digest !== null)
-          .map((digest) => `sha256:${digest}`);
+          .map((object) => artifactBlobDigestFromKey(object.key))
+          .filter((digest) => digest !== null);
         const tracked = await trackedBlobDigests(valid);
         untrackedObjects += page.objects.length - valid.length;
         untrackedObjects += valid.filter((digest) => !tracked.has(digest)).length;
@@ -446,7 +450,7 @@ export function createTakoformArtifactReconciler(
   const reconcileExpiredWrites = async (limit: number): Promise<void> => {
     const expired = await expiredArtifactBlobWrites(sql, now(), limit);
     for (const lease of expired) {
-      const stored = await objects.get(blobKey(lease.digest));
+      const stored = await objects.get(artifactBlobObjectKey(lease.digest));
       if (
         !stored ||
         stored.size !== lease.expectedSize ||
@@ -934,7 +938,9 @@ export function createTakoformArtifactReconciler(
     candidate: CandidateRow,
   ): Promise<"deleted" | "absent" | "retry" | "skipped"> => {
     const before =
-      candidate.state === "deleting" ? null : await objects.head(blobKey(candidate.digest));
+      candidate.state === "deleting"
+        ? null
+        : await objects.head(artifactBlobObjectKey(candidate.digest));
     // Recovery candidates pin the ETag observed before quarantine. Ordinary
     // candidates carry null and acquire the current ETag here. Never replace
     // an existing quarantine fence with a later observation before DELETE.
@@ -945,7 +951,7 @@ export function createTakoformArtifactReconciler(
       await cancelClaimedBlobCandidate(sql, now(), options.randomId, claimed);
       return "skipped";
     }
-    const current = await objects.head(blobKey(claimed.candidate.digest));
+    const current = await objects.head(artifactBlobObjectKey(claimed.candidate.digest));
     if (!current) {
       return (await settleOwnedBlobDelete(claimed, "already_absent", "claimed"))
         ? "absent"
@@ -964,7 +970,7 @@ export function createTakoformArtifactReconciler(
     claimed = started;
     let deleted: boolean;
     try {
-      deleted = await objects.delete(blobKey(claimed.candidate.digest));
+      deleted = await objects.delete(artifactBlobObjectKey(claimed.candidate.digest));
     } catch {
       // A thrown external DELETE is ambiguous: it may still complete. Retain
       // the started owner permanently rather than authorize a second DELETE.
@@ -1759,10 +1765,6 @@ function boundedLimit(value: number): number {
     throw new TypeError(`artifact sweep limit must be between 1 and ${MAXIMUM_SWEEP_LIMIT}`);
   }
   return value;
-}
-
-function blobKey(digest: string): string {
-  return `art/${digest.slice("sha256:".length)}`;
 }
 
 function stringColumn(row: Row | undefined, name: string): string {
