@@ -1,26 +1,10 @@
+import { isCanonicalWorkerEndpointSuffix } from "./worker-endpoint-dns.ts";
+
 const CONFIG_NAME = "TAKOSERVER_V2_WORKER_ENDPOINT_HTTPS";
-const HOSTNAME_PATTERN =
-  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/u;
 
 export interface SelfhostV2WorkerEndpointHttpsSelection {
   readonly workerEndpointSuffix: string;
   readonly port: 443;
-}
-
-function canonicalSuffix(value: string): string {
-  if (
-    value !== value.toLowerCase() ||
-    value.endsWith(".") ||
-    value.length > 253 ||
-    !HOSTNAME_PATTERN.test(value) ||
-    value.split(".").length < 2 ||
-    value === "localhost" ||
-    value.endsWith(".localhost") ||
-    /^\d+(?:\.\d+){3}$/u.test(value)
-  ) {
-    throw new TypeError("TAKOSERVER_WORKER_ENDPOINT_SUFFIX must be a canonical DNS suffix");
-  }
-  return value;
 }
 
 /** Explicitly select the existing private Endpoint boot without mounting its Form. */
@@ -41,7 +25,10 @@ export function parseSelfhostV2WorkerEndpointHttpsSelection(
   if (!input.workerEndpointSuffix) {
     throw new TypeError(`${CONFIG_NAME} requires TAKOSERVER_WORKER_ENDPOINT_SUFFIX`);
   }
-  const workerEndpointSuffix = canonicalSuffix(input.workerEndpointSuffix);
+  const { workerEndpointSuffix } = input;
+  if (!isCanonicalWorkerEndpointSuffix(workerEndpointSuffix)) {
+    throw new TypeError("TAKOSERVER_WORKER_ENDPOINT_SUFFIX must be a canonical DNS suffix");
+  }
   if (input.containerEndpointHttpsConfigured) {
     throw new TypeError(
       `${CONFIG_NAME} conflicts with the existing Container Endpoint HTTPS listener on TCP 443`,
