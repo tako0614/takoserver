@@ -84,6 +84,11 @@ export interface QueueCustodyClaimedMessage {
   readonly policy: QueueCustodyRetryPolicy;
 }
 
+type QueueSettlementClaim = Pick<
+  QueueCustodyClaimedMessage,
+  "queueId" | "consumerId" | "generation" | "leaseToken" | "messageId" | "attempts" | "policy"
+>;
+
 /** Retained evidence for one exact v2 batch claim, not another message ledger. */
 export interface QueueCustodyBatchReceipt {
   readonly messageId: string;
@@ -988,7 +993,7 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
   const sameSettlementClaim = (
     row: Readonly<Record<string, unknown>>,
     batchId: string,
-    message: QueueCustodyClaimedMessage,
+    message: QueueSettlementClaim,
   ): boolean => {
     const deadLetter = message.policy.deadLetterQueue;
     return (
@@ -1005,6 +1010,141 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
       row.dead_letter_delivery_delay_seconds === (deadLetter?.deliveryDelaySeconds ?? null) &&
       row.dead_letter_retention_seconds === (deadLetter?.messageRetentionSeconds ?? null)
     );
+  };
+
+  const settleReceipt = async (input: {
+    readonly batchId: string;
+    readonly claim: QueueSettlementClaim;
+    readonly decision: ReturnType<typeof settlementDecision>;
+    readonly settlementToken: string;
+  }): Promise<
+    "settled" | "already_settled" | "unknown_batch" | "unknown_message" | "unavailable"
+  > => {
+    const { batchId, claim, decision, settlementToken } = input;
+    // A winner observed before the write is already settled, even when its
+    // token matches. A matching token found after a write failure can instead
+    // acknowledge the attempted write below.
+    const rows = await settlementRows(batchId);
+    if (rows.length === 0) return "unknown_batch";
+    const receipt = rows.find((candidate) => candidate.message_id === claim.messageId);
+    if (!receipt || !sameSettlementClaim(receipt, batchId, claim)) return "unknown_message";
+    if (receipt.state === "settled") return "already_settled";
+    if (receipt.state !== "pending") return "unavailable";
+
+    // The transition trigger rechecks the exact live lease atomically;
+    // failure still uses the readback below.
+    const millis = now();
+    const delay =
+      decision.outcome === "retry"
+        ? (decision.delaySeconds ?? claim.policy.retryDelaySeconds)
+        : null;
+    const terminal = decision.outcome === "retry" && claim.attempts >= 1 + claim.policy.maxRetries;
+    const deadLetterId = terminal && claim.policy.deadLetterQueue ? randomId() : null;
+    if (deadLetterId !== null) messageId(deadLetterId);
+    const statements: SqlStatement[] = [
+      {
+        sql: `UPDATE queue_v2_batch_settlements
+          SET state = 'settling', outcome = ?, delay_seconds = ?,
+              settlement_token = ?, settled_at_ms = ?, dead_letter_message_id = ?
+          WHERE batch_id = ? AND message_id = ?`,
+        params: [
+          decision.outcome,
+          delay,
+          settlementToken,
+          millis,
+          deadLetterId,
+          batchId,
+          claim.messageId,
+        ],
+      },
+    ];
+    if (decision.outcome === "ack") {
+      statements.push({
+        sql: `DELETE FROM selfhost_queue_messages
+            WHERE queue_id = ? AND message_id = ? AND lease_token = ?
+              AND lease_consumer_id = ? AND lease_generation = ?`,
+        params: [
+          claim.queueId,
+          claim.messageId,
+          claim.leaseToken,
+          claim.consumerId,
+          claim.generation,
+        ],
+      });
+    } else if (!terminal) {
+      statements.push({
+        sql: `UPDATE selfhost_queue_messages
+            SET visible_at_ms = ?, lease_token = NULL, lease_expires_at_ms = NULL,
+                lease_consumer_id = NULL, lease_generation = NULL,
+                lease_max_retries = NULL, lease_retry_delay_seconds = NULL,
+                lease_dead_letter_queue_id = NULL,
+                lease_dead_letter_delivery_delay_seconds = NULL,
+                lease_dead_letter_retention_seconds = NULL
+            WHERE queue_id = ? AND message_id = ? AND lease_token = ?
+              AND lease_consumer_id = ? AND lease_generation = ?
+              AND deliveries = ? AND lease_max_retries = ?
+              AND lease_retry_delay_seconds = ?
+              AND lease_dead_letter_queue_id IS ?
+              AND lease_dead_letter_delivery_delay_seconds IS ?
+              AND lease_dead_letter_retention_seconds IS ?`,
+        params: [
+          millis + (delay ?? 0) * 1_000,
+          claim.queueId,
+          claim.messageId,
+          claim.leaseToken,
+          claim.consumerId,
+          claim.generation,
+          claim.attempts,
+          claim.policy.maxRetries,
+          claim.policy.retryDelaySeconds,
+          claim.policy.deadLetterQueue?.queueId ?? null,
+          claim.policy.deadLetterQueue?.deliveryDelaySeconds ?? null,
+          claim.policy.deadLetterQueue?.messageRetentionSeconds ?? null,
+        ],
+      });
+    } else {
+      statements.push(
+        ...terminalLeaseStatements(
+          {
+            queueId: claim.queueId,
+            messageId: claim.messageId,
+            leaseToken: claim.leaseToken,
+            consumerId: claim.consumerId,
+            generation: claim.generation,
+            attempts: claim.attempts,
+            maxRetries: claim.policy.maxRetries,
+            retryDelaySeconds: claim.policy.retryDelaySeconds,
+            ...(claim.policy.deadLetterQueue ? { target: claim.policy.deadLetterQueue } : {}),
+          },
+          millis,
+          deadLetterId ?? undefined,
+        ),
+      );
+    }
+    statements.push({
+      sql: `UPDATE queue_v2_batch_settlements SET state = 'settled'
+          WHERE batch_id = ? AND message_id = ?`,
+      params: [batchId, claim.messageId],
+    });
+    try {
+      const written = await sql.batch(statements);
+      if (written.at(-1)?.changes !== 1) return "unavailable";
+      return "settled";
+    } catch {
+      const after = (await settlementRows(batchId)).find(
+        (candidate) => candidate.message_id === claim.messageId,
+      );
+      if (!after) return "unknown_batch";
+      if (!sameSettlementClaim(after, batchId, claim)) return "unknown_message";
+      if (after.state === "settled") {
+        return after.settlement_token === settlementToken &&
+          after.outcome === decision.outcome &&
+          after.delay_seconds === delay
+          ? "settled"
+          : "already_settled";
+      }
+      return "unavailable";
+    }
   };
 
   const readUnleasedWindow = async (
@@ -1905,126 +2045,7 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
       const message = claimedMessage(input.message);
       const decision = settlementDecision(input.decision);
       const settlementToken = token(input.settlementToken, 128, "queue settlement token");
-      const rows = await settlementRows(batchId);
-      if (rows.length === 0) return "unknown_batch";
-      const row = rows.find((candidate) => candidate.message_id === message.messageId);
-      if (!row || !sameSettlementClaim(row, batchId, message)) return "unknown_message";
-      if (row.state === "settled") return "already_settled";
-      if (row.state !== "pending") return "unavailable";
-
-      const millis = now();
-      const delay =
-        decision.outcome === "retry"
-          ? (decision.delaySeconds ?? message.policy.retryDelaySeconds)
-          : null;
-      const terminal =
-        decision.outcome === "retry" && message.attempts >= 1 + message.policy.maxRetries;
-      const deadLetterId = terminal && message.policy.deadLetterQueue ? randomId() : null;
-      if (deadLetterId !== null) messageId(deadLetterId);
-      const statements: SqlStatement[] = [
-        {
-          sql: `UPDATE queue_v2_batch_settlements
-          SET state = 'settling', outcome = ?, delay_seconds = ?,
-              settlement_token = ?, settled_at_ms = ?, dead_letter_message_id = ?
-          WHERE batch_id = ? AND message_id = ?`,
-          params: [
-            decision.outcome,
-            delay,
-            settlementToken,
-            millis,
-            deadLetterId,
-            batchId,
-            message.messageId,
-          ],
-        },
-      ];
-      if (decision.outcome === "ack") {
-        statements.push({
-          sql: `DELETE FROM selfhost_queue_messages
-            WHERE queue_id = ? AND message_id = ? AND lease_token = ?
-              AND lease_consumer_id = ? AND lease_generation = ?`,
-          params: [
-            message.queueId,
-            message.messageId,
-            message.leaseToken,
-            message.consumerId,
-            message.generation,
-          ],
-        });
-      } else if (!terminal) {
-        statements.push({
-          sql: `UPDATE selfhost_queue_messages
-            SET visible_at_ms = ?, lease_token = NULL, lease_expires_at_ms = NULL,
-                lease_consumer_id = NULL, lease_generation = NULL,
-                lease_max_retries = NULL, lease_retry_delay_seconds = NULL,
-                lease_dead_letter_queue_id = NULL,
-                lease_dead_letter_delivery_delay_seconds = NULL,
-                lease_dead_letter_retention_seconds = NULL
-            WHERE queue_id = ? AND message_id = ? AND lease_token = ?
-              AND lease_consumer_id = ? AND lease_generation = ?
-              AND deliveries = ? AND lease_max_retries = ?
-              AND lease_retry_delay_seconds = ?
-              AND lease_dead_letter_queue_id IS ?
-              AND lease_dead_letter_delivery_delay_seconds IS ?
-              AND lease_dead_letter_retention_seconds IS ?`,
-          params: [
-            millis + (delay ?? 0) * 1_000,
-            message.queueId,
-            message.messageId,
-            message.leaseToken,
-            message.consumerId,
-            message.generation,
-            message.attempts,
-            message.policy.maxRetries,
-            message.policy.retryDelaySeconds,
-            message.policy.deadLetterQueue?.queueId ?? null,
-            message.policy.deadLetterQueue?.deliveryDelaySeconds ?? null,
-            message.policy.deadLetterQueue?.messageRetentionSeconds ?? null,
-          ],
-        });
-      } else {
-        statements.push(
-          ...terminalLeaseStatements(
-            {
-              queueId: message.queueId,
-              messageId: message.messageId,
-              leaseToken: message.leaseToken,
-              consumerId: message.consumerId,
-              generation: message.generation,
-              attempts: message.attempts,
-              maxRetries: message.policy.maxRetries,
-              retryDelaySeconds: message.policy.retryDelaySeconds,
-              ...(message.policy.deadLetterQueue ? { target: message.policy.deadLetterQueue } : {}),
-            },
-            millis,
-            deadLetterId ?? undefined,
-          ),
-        );
-      }
-      statements.push({
-        sql: `UPDATE queue_v2_batch_settlements SET state = 'settled'
-          WHERE batch_id = ? AND message_id = ?`,
-        params: [batchId, message.messageId],
-      });
-      try {
-        const written = await sql.batch(statements);
-        if (written.at(-1)?.changes !== 1) return "unavailable";
-        return "settled";
-      } catch {
-        const after = (await settlementRows(batchId)).find(
-          (candidate) => candidate.message_id === message.messageId,
-        );
-        if (!after) return "unknown_batch";
-        if (!sameSettlementClaim(after, batchId, message)) return "unknown_message";
-        if (after.state === "settled") {
-          return after.settlement_token === settlementToken &&
-            after.outcome === decision.outcome &&
-            after.delay_seconds === delay
-            ? "settled"
-            : "already_settled";
-        }
-        return "unavailable";
-      }
+      return await settleReceipt({ batchId, claim: message, decision, settlementToken });
     },
 
     async settleRegisteredBatchMessage(input) {
@@ -2040,53 +2061,62 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
       const settlementToken = token(input.settlementToken, 128, "queue settlement token");
       const rows = await settlementRows(batchId);
       if (rows.length === 0) return "unknown_batch";
-      const row = rows.find((candidate) => candidate.message_id === id);
-      if (!row) return "unknown_message";
+      const receipt = rows.find((candidate) => candidate.message_id === id);
+      if (!receipt) return "unknown_message";
       if (
-        row.queue_id !== expected.queueId ||
-        row.consumer_id !== expected.consumerId ||
-        row.generation !== expected.generation ||
-        row.lease_token !== expected.leaseToken
+        receipt.queue_id !== expected.queueId ||
+        receipt.consumer_id !== expected.consumerId ||
+        receipt.generation !== expected.generation ||
+        receipt.lease_token !== expected.leaseToken
       )
         return "unknown_message";
       const effectiveDelay =
         decision.outcome === "retry"
-          ? (decision.delaySeconds ?? nonNegativeStoredInteger(row.retry_delay_seconds))
+          ? (decision.delaySeconds ?? nonNegativeStoredInteger(receipt.retry_delay_seconds))
           : null;
-      if (row.state === "settled") {
-        return row.settlement_token === settlementToken &&
-          row.outcome === decision.outcome &&
-          row.delay_seconds === effectiveDelay
+      if (receipt.state === "settled") {
+        return receipt.settlement_token === settlementToken &&
+          receipt.outcome === decision.outcome &&
+          receipt.delay_seconds === effectiveDelay
           ? "settled"
           : "already_settled";
       }
-      if (row.state !== "pending") return "unavailable";
-      // The original body has no settlement authority. The immutable receipt
-      // reconstructs exactly the claim fields; SQL verifies its live lease.
-      const message: QueueCustodyClaimedMessage = {
-        ...expected,
-        messageId: id,
-        body: new Uint8Array(0),
-        enqueuedAtMillis: 1,
-        visibleAtMillis: 1,
-        attempts: positiveStoredInteger(row.attempts),
-        policy: {
-          maxRetries: nonNegativeStoredInteger(row.max_retries),
-          retryDelaySeconds: nonNegativeStoredInteger(row.retry_delay_seconds),
-          ...(row.dead_letter_queue_id === null
+      if (receipt.state !== "pending") return "unavailable";
+
+      const attempts = positiveStoredInteger(receipt.attempts);
+      const policy = retryPolicy(
+        {
+          maxRetries: nonNegativeStoredInteger(receipt.max_retries),
+          retryDelaySeconds: nonNegativeStoredInteger(receipt.retry_delay_seconds),
+          ...(receipt.dead_letter_queue_id === null
             ? {}
             : {
                 deadLetterQueue: {
-                  queueId: token(row.dead_letter_queue_id, 512, "queue custody target queue id"),
-                  deliveryDelaySeconds: nonNegativeStoredInteger(
-                    row.dead_letter_delivery_delay_seconds,
+                  queueId: token(
+                    receipt.dead_letter_queue_id,
+                    512,
+                    "queue custody target queue id",
                   ),
-                  messageRetentionSeconds: positiveStoredInteger(row.dead_letter_retention_seconds),
+                  deliveryDelaySeconds: nonNegativeStoredInteger(
+                    receipt.dead_letter_delivery_delay_seconds,
+                  ),
+                  messageRetentionSeconds: positiveStoredInteger(
+                    receipt.dead_letter_retention_seconds,
+                  ),
                 },
               }),
         },
+        expected.queueId,
+      );
+      // A settlement needs only the registered receipt and lease identity;
+      // transport delivery fields such as body and timestamps carry no authority.
+      const claim: QueueSettlementClaim = {
+        ...expected,
+        messageId: id,
+        attempts: positiveInteger(attempts, 1 + MAX_RETRIES, "queue custody attempts"),
+        policy,
       };
-      return await this.settleBatchMessage({ batchId, message, decision, settlementToken });
+      return await settleReceipt({ batchId, claim, decision, settlementToken });
     },
 
     async renewRegisteredV2BatchLeases(value) {
