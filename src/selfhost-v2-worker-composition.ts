@@ -74,7 +74,6 @@ import {
   WORKER_ENDPOINT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "./takoform-v2/forms/worker-specs.ts";
-import type { createSelfhostV2WorkflowComposition } from "./takoform-v2/selfhost-v2-workflow-composition.ts";
 import { createV2ServiceBindingAuthority } from "./takoform-v2/service-binding-authority.ts";
 import {
   createContainerConsumerWorkerCronTriggerAdmissionReader,
@@ -124,6 +123,7 @@ import {
   openWorkerdWorkerRuntimeOwner,
   type WorkerdWorkerRuntimeOwner,
 } from "./workerd-worker-runtime-owner.ts";
+import type { WorkflowRuntime } from "./workflow-execution.ts";
 
 type EndpointPorts = Pick<
   Parameters<typeof createWorkerEndpointForm>[0],
@@ -135,7 +135,7 @@ type ActorOwnerSource = Parameters<ActorOwnerForward["openIncarnation"]>[0];
 type ActorOwnerIncarnation = ReturnType<ActorOwnerForward["openIncarnation"]>;
 type ActorOwnerRetirement = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2ActorRetirement"]>;
 type WorkflowOwnerForward = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2WorkflowForward"]>;
-type WorkflowRunOnce = ReturnType<typeof createSelfhostV2WorkflowComposition>["runtime"]["runOne"];
+type WorkflowRunOnce = WorkflowRuntime["runOne"];
 type WorkflowDuePoll = {
   readonly examined: number;
   readonly selected: number;

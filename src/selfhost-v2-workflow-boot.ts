@@ -1,12 +1,12 @@
 import { isAbsolute } from "node:path";
 import type { Clock, Sql } from "./ports.ts";
 import type { SelfhostV2WorkflowBootPort } from "./selfhost-v2-worker-composition.ts";
-import { createSelfhostV2WorkflowComposition } from "./takoform-v2/selfhost-v2-workflow-composition.ts";
+import { createSelfhostV2WorkflowComposition } from "./selfhost-v2-workflow-composition.ts";
 import { createV2WorkflowBindingAuthority } from "./takoform-v2/workflow-binding-authority.ts";
 import { createV2WorkflowForwardBoot } from "./takoform-v2/workflow-binding-boot.ts";
 import { createWorkflowDueScheduler } from "./workflow-due-scheduler.ts";
 
-type WorkflowRunOnce = ReturnType<typeof createSelfhostV2WorkflowComposition>["runtime"]["runOne"];
+type WorkflowRunOnce = ReturnType<SelfhostV2WorkflowBootPort["prepare"]>["runWorkflowOnce"];
 
 /**
  * App-owned v2 Workflow boot. This joins one accepted Host SQL graph to the

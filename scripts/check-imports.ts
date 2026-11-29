@@ -214,7 +214,7 @@ const LAYERS: readonly Layer[] = [
   },
   {
     name: "v2-selfhost-workflow-composition",
-    match: /^src\/takoform-v2\/selfhost-v2-workflow-composition\.ts$/u,
+    match: /^src\/selfhost-v2-workflow-composition\.ts$/u,
     may: [
       "core",
       "domain",
@@ -482,7 +482,6 @@ const LAYERS: readonly Layer[] = [
       "v2-selfhost-queue-worker-capability",
       "v2-selfhost-scheduled-composition",
       "v2-queue-manager",
-      "v2-selfhost-workflow-composition",
       "v2-service-binding-authority",
     ],
   },
@@ -1217,6 +1216,13 @@ for (const path of walk("src")) {
       /import\s+type\s+\{\s*V2Execution\s*\}\s+from\s+["']\.\/takoform-v2\/types\.ts["'];/u.test(
         readFileSync(path, "utf8"),
       );
+    const exactWorkflowRunPortTypeEdge =
+      path === "src/selfhost-v2-worker-composition.ts" &&
+      target === "src/workflow-execution.ts" &&
+      localImportsOf(path).filter((candidate) => candidate === target).length === 1 &&
+      /^import\s+type\s+\{\s*WorkflowRuntime\s*\}\s+from\s+["']\.\/workflow-execution\.ts["'];$/mu.test(
+        readFileSync(path, "utf8"),
+      );
     // This Host-only Linux adapter reuses one pure policy decision. Other
     // domain imports remain unavailable to adapters, including this module.
     const exactLinuxContainerEgressPolicyEdge =
@@ -1289,6 +1295,7 @@ for (const path of walk("src")) {
       !exactWorkerEndpointOriginConstructionEdge &&
       !exactOriginPublicationExtensionEdge &&
       !exactExecutionTypeEdge &&
+      !exactWorkflowRunPortTypeEdge &&
       !exactLinuxContainerEgressPolicyEdge &&
       !exactQueueProviderExtensionEdge &&
       !exactSchedulerProviderExtensionEdge
