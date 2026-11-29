@@ -47,6 +47,15 @@ export interface ParsedImport extends ParsedResource {
   readonly nativeId: string;
 }
 
+export type ParsedMutationCommand =
+  | { readonly operation: "apply"; readonly parsed: ParsedApply; readonly bodyText: string }
+  | { readonly operation: "import"; readonly parsed: ParsedImport; readonly bodyText: string };
+
+export interface MutationBodySnapshot {
+  readonly bytes: Uint8Array;
+  readonly digest: `sha256:${string}`;
+}
+
 export interface ResourcePath {
   readonly apiVersion: string;
   readonly kind: string;
@@ -207,6 +216,26 @@ export async function requestBodyDigest(request: Request): Promise<`sha256:${str
   return await bytesDigest(await hostBudgetBody(request.clone()));
 }
 
+/** Read and hash the bounded raw bytes before any body or header validation. */
+export async function mutationBodySnapshot(request: Request): Promise<MutationBodySnapshot> {
+  const bytes = await hostBudgetBody(request.clone());
+  return { bytes, digest: await bytesDigest(bytes) };
+}
+
+/** Decode one already-hashed mutation body into the typed admission command. */
+export function parseMutationCommand(
+  request: Request,
+  operation: "apply" | "import",
+  bytes: Uint8Array,
+): ParsedMutationCommand {
+  validateJsonBodyHeaders(request);
+  const value = parseJsonBodyBytes(bytes);
+  const bodyText = new TextDecoder().decode(bytes);
+  return operation === "apply"
+    ? { operation, parsed: applyRequest(value), bodyText }
+    : { operation, parsed: importRequest(value), bodyText };
+}
+
 /**
  * The exact request body bytes, as text.
  *
@@ -297,12 +326,19 @@ export async function requestJsonProbe(request: Request): Promise<unknown> {
 }
 
 export async function jsonBody(request: Request): Promise<unknown> {
+  validateJsonBodyHeaders(request);
+  return parseJsonBodyBytes(await hostBudgetBody(request));
+}
+
+function validateJsonBodyHeaders(request: Request): void {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
     throw new TakoformHostError();
   }
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > MAXIMUM_REQUEST_BODY_BYTES) throw new TakoformHostError();
-  const bytes = await hostBudgetBody(request);
+}
+
+function parseJsonBodyBytes(bytes: Uint8Array): unknown {
   if (bytes.byteLength === 0) throw new TakoformHostError();
   try {
     return parseStrictJson(bytes, MAXIMUM_REQUEST_BODY_BYTES);

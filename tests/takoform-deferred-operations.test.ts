@@ -132,6 +132,65 @@ afterAll(() => {
 });
 
 describe("durable deferred Takoform operations", () => {
+  test("hashes raw apply bytes while retaining the historical decoded body text", async () => {
+    const opened = persistentHarness().open();
+    const desired = desiredResource("raw-body-bom", "same-json");
+    const review = await prepareReview(opened.host, desired);
+    const bodyText = JSON.stringify({ ...desired, review });
+    const rawBody = `\uFEFF${bodyText}`;
+    const path = `${lane}/resources/example.forms.invalid/DeferredThing/raw-body-bom`;
+    const apply = (body: string) =>
+      request(path, "primary", {
+        method: "PUT",
+        headers: {
+          "idempotency-key": "raw-body-bom-0001",
+          "if-none-match": "*",
+          "takoform-conformance-probe": "async",
+        },
+        body,
+      });
+
+    const accepted = await opened.host.handle(apply(rawBody));
+    expect(accepted?.status).toBe(202);
+    if (!accepted) throw new Error("deferred apply returned no response");
+    const { operation } = (await accepted.json()) as { operation: { id: string } };
+    const stored = opened.database
+      .query(
+        "SELECT request_body_json, fingerprint FROM tf_deferred_operations_selection_v1 WHERE id = ?",
+      )
+      .get(operation.id) as { request_body_json: string; fingerprint: string } | null;
+    if (!stored) throw new Error("accepted deferred apply was not stored");
+    expect(stored.request_body_json).toBe(bodyText);
+    expect(stored.fingerprint).toMatch(/^\{.*rawBodyDigest.*\}$/u);
+
+    // The JSON value is equal, but removing the BOM changes the raw request
+    // bytes and therefore must not replay the accepted operation.
+    expect((await opened.host.handle(apply(bodyText)))?.status).toBe(400);
+    opened.close();
+  });
+
+  test("strictly rejects invalid UTF-8 before storing a deferred command", async () => {
+    const opened = persistentHarness().open();
+    const response = await opened.host.handle(
+      request(`${lane}/resources/example.forms.invalid/DeferredThing/invalid-utf8`, "primary", {
+        method: "PUT",
+        headers: {
+          "idempotency-key": "invalid-utf8-command-0001",
+          "if-none-match": "*",
+          "takoform-conformance-probe": "async",
+        },
+        body: new Uint8Array([0xff]),
+      }),
+    );
+    expect(response?.status).toBe(400);
+    expect(
+      opened.database
+        .query("SELECT COUNT(*) AS count FROM tf_deferred_operations_selection_v1")
+        .get(),
+    ).toEqual({ count: 0 });
+    opened.close();
+  });
+
   test("replays a completed delete without touching a same-name replacement", async () => {
     const memory = new InMemoryTakoformResourceDriver();
     let deletes = 0;

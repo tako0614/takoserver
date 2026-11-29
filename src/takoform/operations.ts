@@ -20,17 +20,15 @@ import {
   type TakoformV1Alpha3FormRef,
 } from "./types.ts";
 import {
-  applyRequest,
   exactQuery,
   failure,
-  hostBudgetBody,
   idempotencyKey,
-  importRequest,
-  jsonBody,
+  mutationBodySnapshot,
   mutationFingerprint,
+  type ParsedMutationCommand,
+  parseMutationCommand,
   portableResourceView,
   type ResourcePath,
-  requestBodyDigest,
   requiredQuery,
   resourceResponse,
   samePathResource,
@@ -39,6 +37,8 @@ import {
 const OPERATION_API_VERSION = "operations.takoform.com/v1alpha1";
 const DEFAULT_POLLS_BEFORE_COMMIT = 2;
 const DEFAULT_LEASE_MILLISECONDS = 30_000;
+
+type AcceptedMutationCommand = ParsedMutationCommand | { readonly operation: "delete" };
 
 export interface DeferredOperationsConfiguration {
   readonly shouldDefer: (input: {
@@ -143,10 +143,12 @@ export function createDeferredOperations(input: {
       // create replay after the Resource exists, and a successful delete is
       // still a delete replay after it no longer exists.
       const key = idempotencyKey(context.request);
-      const fingerprint = mutationFingerprint(
-        context.request,
-        await requestBodyDigest(context.request),
-      );
+      const bodySnapshot = await mutationBodySnapshot(context.request);
+      const fingerprint = mutationFingerprint(context.request, bodySnapshot.digest);
+      const mutationCommand =
+        operation === "delete"
+          ? ({ operation: "delete" } as const)
+          : parseMutationCommand(context.request, operation, bodySnapshot.bytes);
       const replaySpace =
         operation === "delete"
           ? deleteReplaySpace(context, input.resourceQueryIncludesPathIdentity)
@@ -154,7 +156,7 @@ export function createDeferredOperations(input: {
               await acceptedMutation(
                 context,
                 path,
-                operation,
+                mutationCommand,
                 input.forms,
                 input.store,
                 undefined,
@@ -186,7 +188,7 @@ export function createDeferredOperations(input: {
           const parsed = await acceptedMutation(
             context,
             path,
-            operation,
+            mutationCommand,
             input.forms,
             input.store,
             undefined,
@@ -240,7 +242,7 @@ export function createDeferredOperations(input: {
       const accepted = await acceptedMutation(
         context,
         path,
-        operation,
+        mutationCommand,
         input.forms,
         input.store,
         input.authority,
@@ -783,7 +785,7 @@ async function assertAcceptedTarget(
 async function acceptedMutation(
   context: EngineContext,
   path: ResourcePath,
-  operation: "apply" | "import" | "delete",
+  command: AcceptedMutationCommand,
   forms: FormRegistry,
   store: TakoformStore,
   authority?: TakoformHostAuthority,
@@ -796,14 +798,8 @@ async function acceptedMutation(
   readonly body?: string;
   readonly authority?: Awaited<ReturnType<TakoformHostAuthority["authorizeMutation"]>>;
 }> {
-  if (operation === "apply" || operation === "import") {
-    // Kept as Body.text() decodes it: a deferred replay re-sends these exact
-    // characters. The read itself holds the Host budget.
-    const body = new TextDecoder().decode(await hostBudgetBody(context.request.clone()));
-    const parsed =
-      operation === "apply"
-        ? applyRequest(await jsonBody(context.request.clone()))
-        : importRequest(await jsonBody(context.request.clone()));
+  if (command.operation !== "delete") {
+    const { bodyText: body, parsed } = command;
     const form = exactInstalledForm(parsed.form.formRef, forms);
     if (!form || !samePathResource(parsed, path)) {
       throw new TakoformHostError("form_unknown", 404);
@@ -822,7 +818,7 @@ async function acceptedMutation(
     let authorityGrant: Awaited<ReturnType<TakoformHostAuthority["authorizeMutation"]>> | undefined;
     if (authority) {
       authorityGrant = await authority.authorizeMutation({
-        operation: operation === "import" ? "import" : current ? "update" : "create",
+        operation: command.operation === "import" ? "import" : current ? "update" : "create",
         context: {
           tenantId: context.tenantId,
           principalId: context.principalId,
@@ -832,7 +828,7 @@ async function acceptedMutation(
       });
     }
     return {
-      lifecycleOperation: operation === "import" ? "import" : current ? "update" : "create",
+      lifecycleOperation: command.operation === "import" ? "import" : current ? "update" : "create",
       formRef: structuredClone(parsed.form.formRef),
       space: parsed.metadata.space,
       current,
