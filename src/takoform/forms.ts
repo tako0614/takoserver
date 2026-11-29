@@ -1,5 +1,5 @@
+import { isEdgeFormsApiVersion } from "../form-ref.ts";
 import type { JsonObject } from "../ports.ts";
-import { isEdgeFormsApiVersion } from "./edge-family.ts";
 import {
   TAKOFORM_MAXIMUM_FILE_BUNDLE_FILES,
   TAKOFORM_MAXIMUM_STATIC_ASSET_BUNDLE_BYTES,

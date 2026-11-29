@@ -1081,7 +1081,6 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/bindings.ts",
       "src/takoform/current-candidates.ts",
       "src/takoform/dependency-fence.ts",
-      "src/takoform/edge-family.ts",
       "src/takoform/edge-semantics.ts",
       "src/takoform/engine.ts",
       "src/takoform/forms.ts",

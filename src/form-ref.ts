@@ -15,7 +15,11 @@ export interface TakoformV1Alpha3FormRef {
 
 const EDGE_FORMS_GROUP = "edge.forms.takoform.com";
 
-/** Recognizes the stable Edge group and its exact retained versioned lanes. */
+/**
+ * Recognizes the stable Edge group and its retained versioned lanes.
+ * Form identity still requires the full apiVersion, kind, definitionVersion,
+ * and schemaDigest.
+ */
 export function isEdgeFormsApiVersion(apiVersion: string): boolean {
   const separator = apiVersion.indexOf("/");
   return (

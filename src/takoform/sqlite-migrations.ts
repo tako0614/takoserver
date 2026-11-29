@@ -1,5 +1,5 @@
+import { isEdgeFormsApiVersion } from "../form-ref.ts";
 import { bytesDigest } from "../json.ts";
-import { isEdgeFormsApiVersion } from "./edge-family.ts";
 import type { ArtifactResolver } from "./engine.ts";
 import type { TakoformStoredRelation } from "./relations.ts";
 import type { TakoformStore } from "./store.ts";
