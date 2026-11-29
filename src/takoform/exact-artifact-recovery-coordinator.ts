@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
 import {
   ARTIFACT_RECOVERY_QUARANTINE_MILLISECONDS,
   type Digest,
@@ -100,7 +101,7 @@ export async function settleExactArtifactRecoveryCandidate(
     return;
   }
 
-  const head = await options.objects.head(blobKey(current.digest));
+  const head = await options.objects.head(artifactBlobObjectKey(current.digest));
   if (!head) {
     await settleObservedAbsent(options, input, current, timestamp);
     return;
@@ -196,11 +197,11 @@ export async function settleExactArtifactRecoveryCandidate(
 
   let deleteReturned: boolean;
   try {
-    deleteReturned = await options.objects.delete(blobKey(current.digest));
+    deleteReturned = await options.objects.delete(artifactBlobObjectKey(current.digest));
   } catch {
     return;
   }
-  const after = await options.objects.head(blobKey(current.digest));
+  const after = await options.objects.head(artifactBlobObjectKey(current.digest));
   if (after) return;
   await settleStartedDelete(
     options,
@@ -258,7 +259,7 @@ export async function reconcileAbsentExactArtifactRecoveryCandidate(
   ) {
     return;
   }
-  if (await options.objects.head(blobKey(current.digest))) return;
+  if (await options.objects.head(artifactBlobObjectKey(current.digest))) return;
   const handoff = await executionHandoff(input, current, options.clock().getTime());
   await settleStartedDelete(
     options,
@@ -309,7 +310,7 @@ export async function rearmExactArtifactRecoveryCandidate(
   ) {
     return;
   }
-  const head = await options.objects.head(blobKey(current.digest));
+  const head = await options.objects.head(artifactBlobObjectKey(current.digest));
   if (!head || head.etag !== input.observedEtag) return;
 
   const timestamp = options.clock().getTime();
@@ -461,7 +462,7 @@ export async function completeExactArtifactRecoveryGroup(
   });
   if (actualResultSetDigest !== input.resultSetDigest) return;
   for (const memberDigest of input.canonical.request.memberDigests) {
-    if (await options.objects.head(blobKey(memberDigest))) return;
+    if (await options.objects.head(artifactBlobObjectKey(memberDigest))) return;
   }
   const metadata = await options.sql.query(
     "SELECT 1 AS present FROM tf_artifact_manifests WHERE digest = ?",
@@ -1445,10 +1446,6 @@ function recoveryGuardToken(randomId: string): string {
 
 function deleteGuard(token: string): SqlStatement {
   return { sql: "DELETE FROM tf_artifact_gc_guards WHERE token = ?", params: [token] };
-}
-
-function blobKey(value: Digest): string {
-  return `art/${value.slice("sha256:".length)}`;
 }
 
 function constraint(error: unknown): boolean {

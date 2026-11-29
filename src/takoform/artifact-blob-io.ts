@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
 import type { Clock, Row, Sql, SqlStatement, StoredObject } from "../ports.ts";
 import { SqlError } from "../ports.ts";
 
@@ -159,7 +160,7 @@ export async function commitArtifactBlobWrite(
   observed: StoredObject,
 ): Promise<boolean> {
   if (
-    observed.key !== blobKey(lease.digest) ||
+    observed.key !== artifactBlobObjectKey(lease.digest) ||
     observed.size !== lease.expectedSize ||
     observed.writeOperationId !== lease.operationId
   ) {
@@ -337,10 +338,6 @@ function writeLease(row: Row): ArtifactBlobWriteLease {
     expectedSize: nonnegativeInteger(row, "expected_size"),
     leaseExpiresAt: nonnegativeInteger(row, "lease_expires_at"),
   };
-}
-
-function blobKey(digest: string): string {
-  return `art/${digest.slice("sha256:".length)}`;
 }
 
 function identifier(prefix: string, random: string): string {

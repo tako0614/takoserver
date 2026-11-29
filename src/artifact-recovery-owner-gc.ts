@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "./artifact-blob-key.ts";
 import {
   canonicalArtifactRecoveryRequest,
   type Digest,
@@ -139,7 +140,7 @@ export async function purgeExactArtifactRecoveryDetails(
   const purgeAuthorizationDigest = await canonicalDigest(options.authorization);
 
   for (const memberDigest of canonical.request.memberDigests) {
-    if (await options.objects.head(blobKey(memberDigest))) {
+    if (await options.objects.head(artifactBlobObjectKey(memberDigest))) {
       return blocked("object_absence_readback_failed");
     }
   }
@@ -518,10 +519,6 @@ function validPurgeAuthorization(
 
 function blocked(blocker: string): ExactArtifactRecoveryOwnerGcResult {
   return { outcome: "blocked", blocker };
-}
-
-function blobKey(value: Digest): string {
-  return `art/${value.slice("sha256:".length)}`;
 }
 
 function guardToken(randomId: string): string {

@@ -1,3 +1,4 @@
+import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
 import { bytesDigest, canonicalDigest } from "../json.ts";
 import type { Clock, ObjectStoreAccess, Sql, SqlStatement } from "../ports.ts";
 import { SqlError } from "../ports.ts";
@@ -113,7 +114,6 @@ export function createTakoformArtifacts(
   const artifactPrefix = options.artifactPrefix ?? DEFAULT_ARTIFACT_PREFIX;
   const artifactPattern = artifactPrefix.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const now = (): number => clock().getTime();
-  const blobKey = (digest: string): string => `art/${digest.slice("sha256:".length)}`;
 
   const holds = async (tenantId: string, digest: string, kind: string): Promise<boolean> => {
     const rows = await sql.query(
@@ -219,7 +219,7 @@ export function createTakoformArtifacts(
 
     async resolveBlob(tenantId, digest) {
       if (!DIGEST.test(digest) || !(await holds(tenantId, digest, "blob"))) return null;
-      const stored = await objects.get(blobKey(digest));
+      const stored = await objects.get(artifactBlobObjectKey(digest));
       return stored ? new Uint8Array(await new Response(stored.body).arrayBuffer()) : null;
     },
 
@@ -376,7 +376,7 @@ export function createTakoformArtifacts(
           },
         );
         if (!lease) return failure("artifact_invalid", 409);
-        const written = await objects.put(blobKey(digest), bytes, {
+        const written = await objects.put(artifactBlobObjectKey(digest), bytes, {
           contentType: declaration.mediaType,
           writeOperationId: lease.operationId,
         });
@@ -408,7 +408,7 @@ export function createTakoformArtifacts(
           if (!(await holds(principal.tenantId, declaration.digest, "blob"))) {
             return { code: "artifact_missing", status: 404, detail: "no hold", declaration };
           }
-          const stored = await objects.head(blobKey(declaration.digest));
+          const stored = await objects.head(artifactBlobObjectKey(declaration.digest));
           if (!stored) {
             return { code: "artifact_missing", status: 404, detail: "absent blob", declaration };
           }
@@ -613,7 +613,7 @@ export function createTakoformArtifacts(
         if (!(await holds(principal.tenantId, digest, "blob"))) {
           return new Response(null, { status: 404 });
         }
-        const stored = await objects.head(blobKey(digest));
+        const stored = await objects.head(artifactBlobObjectKey(digest));
         if (!stored) return new Response(null, { status: 404 });
         return new Response(null, {
           status: 200,
