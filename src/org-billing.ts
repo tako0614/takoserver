@@ -20,11 +20,8 @@ import {
   type Wallet,
 } from "./ledger.ts";
 import { MoneyError, minorToMicros } from "./money.ts";
-import {
-  type OrgLimitAdmission,
-  type OrgLimitPolicy,
-  OrgLimitPolicyError,
-} from "./org-limit-policy.ts";
+import type { OrgLimitAdmission, OrgLimitPolicy } from "./org-limit-policy.ts";
+import { OrgLimitPolicyError } from "./org-on-demand-consent-envelope.ts";
 import {
   type OrgUsageSummary,
   OrgUsageSummaryUnavailable,
