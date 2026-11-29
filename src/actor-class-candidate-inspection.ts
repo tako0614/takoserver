@@ -1,4 +1,5 @@
-import { type ActorClassInspection, ActorRuntimeError } from "./actor-class-execution.ts";
+import type { ActorClassInspection } from "./actor-class-execution.ts";
+import { ActorRuntimeError } from "./actor-runtime-error.ts";
 
 type ActorClassHandler = (...args: never[]) => unknown;
 

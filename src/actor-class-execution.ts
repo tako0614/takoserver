@@ -16,6 +16,10 @@
 
 import { ACTOR_ABI_INTERFACE_REFS, parseActorAbiRef } from "./actor-abi-ref.ts";
 import { inspectActorClassV2Candidate } from "./actor-class-candidate-inspection.ts";
+import { ActorRuntimeError, isActorRuntimeError } from "./actor-runtime-error.ts";
+
+export type { ActorRuntimeErrorCode } from "./actor-runtime-error.ts";
+export { ActorRuntimeError, isActorRuntimeError } from "./actor-runtime-error.ts";
 
 const SafeArrayIsArray = Array.isArray;
 const SafeError = Error;
@@ -53,8 +57,6 @@ const SafeWeakMap = WeakMap;
 const SafeWeakMapGet = WeakMap.prototype.get;
 const SafeWeakMapSet = WeakMap.prototype.set;
 
-const runtimeErrors = new SafeWeakSet<object>();
-
 function remember<T extends object>(set: WeakSet<object>, value: T): T {
   SafeReflectApply(SafeWeakSetAdd, set, [value]);
   return value;
@@ -90,36 +92,6 @@ function isObject(value: unknown): value is object {
 
 function unavailable(message: string): ActorRuntimeError {
   return new ActorRuntimeError("backend_unavailable", message);
-}
-
-export type ActorRuntimeErrorCode =
-  | "backend_unavailable"
-  | "request_too_large"
-  | "invalid_upgrade"
-  | "connection_limit_exceeded"
-  | "message_too_large"
-  | "attachment_too_large"
-  | "transport_overloaded"
-  | "socket_closed"
-  | "invalid_close"
-  | "request_aborted"
-  | "response_aborted";
-
-/** Stable private/runtime error. `name` and `code` intentionally share a value. */
-export class ActorRuntimeError extends SafeError {
-  declare readonly name: ActorRuntimeErrorCode;
-  declare readonly code: ActorRuntimeErrorCode;
-
-  constructor(code: ActorRuntimeErrorCode, message: string = code) {
-    super(message);
-    SafeObjectDefineProperty(this, "name", dataDescriptor(code, false, false, false));
-    SafeObjectDefineProperty(this, "code", dataDescriptor(code, false, false, false));
-    remember(runtimeErrors, this);
-  }
-}
-
-export function isActorRuntimeError(value: unknown): value is ActorRuntimeError {
-  return remembered(runtimeErrors, value);
 }
 
 /** Host-owned SQL/alarm/socket facades. Their concrete methods stay opaque here. */
