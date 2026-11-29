@@ -133,6 +133,7 @@ async function fixture(input: {
   };
   /** Fails the wallet capture, which is the one step after activation. */
   readonly captureFails?: boolean;
+  readonly cancelFails?: boolean;
   /** Whether this installation derives its own endpoint address. */
   readonly hostMintsReservation?: boolean;
 }) {
@@ -276,6 +277,9 @@ async function fixture(input: {
       expect(value).toEqual(exactAssignment);
       events.push("reservation.cancel");
       cancelCalls += 1;
+      if (input.cancelFails) {
+        throw new WorkerEndpointOriginReservationError("backend_unavailable", 503);
+      }
     },
     async releaseEndpointAssignment(value: WorkerEndpointOriginAssignment) {
       expect(value).toEqual(exactAssignment);
@@ -488,6 +492,38 @@ test("a priced pre-dispatch refusal exact-cancels the assigned endpoint", async 
     activateCalls: 0,
     deactivateCalls: 0,
   });
+});
+
+test("surfaces failed assignment cancellation after a pre-dispatch refusal", async () => {
+  const context = await fixture({ priced: true, cancelFails: true });
+  await expect(
+    applyWithSelection(context.driver, {
+      ...context.applyInput,
+      workerEndpointOriginReservationId: "reservation-01",
+    }),
+  ).rejects.toMatchObject({ code: "backend_unavailable", status: 503 });
+  expect(context.events).toEqual(["reservation.bind", "reservation.assign", "reservation.cancel"]);
+});
+
+test("preserves the dispatched refusal when assignment cancellation also fails", async () => {
+  const context = await fixture({ activationFails: true, cancelFails: true });
+  await expect(
+    applyWithSelection(context.driver, {
+      ...context.applyInput,
+      workerEndpointOriginReservationId: "reservation-01",
+    }),
+  ).rejects.toMatchObject({
+    code: "resource_busy",
+    status: 409,
+    providerOutcome: "indeterminate",
+  });
+  expect(context.events).toEqual([
+    "reservation.bind",
+    "reservation.assign",
+    "provider.apply",
+    "reservation.activate",
+    "reservation.cancel",
+  ]);
 });
 
 /**

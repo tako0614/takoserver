@@ -54,7 +54,6 @@ import {
   TAKOFORM_IMPORT_SELECTION_VERSION,
   type TakoformImportSelection,
 } from "./takoform/import-selection.ts";
-import { receiptProjectable } from "./takoform/receipt-projection.ts";
 import { validateStandardServiceSlots } from "./takoform/standard-services.ts";
 import type { TakoformStore } from "./takoform/store.ts";
 import type {
@@ -78,8 +77,11 @@ import type {
 } from "./worker-endpoint-origin-reservations.ts";
 import {
   assignWorkerEndpointOrigin,
+  deactivateWorkerEndpointAssignment,
   endpointReservationHostError,
   readWorkerEndpointAssignment,
+  trackWorkerEndpointActivation,
+  workerForEndpointAssignment,
 } from "./worker-endpoint-provider-origin.ts";
 
 type TakoformImportSelectionWithRelations = Extract<
@@ -2071,17 +2073,7 @@ export function createProviderDriver(
               if (!originReservations) {
                 throw new TakoformHostError("unsupported_capability", 422);
               }
-              const workerRelations = input.relations.filter(
-                (relation) =>
-                  relation.pointer === "/worker" &&
-                  relation.relation === "/worker" &&
-                  relation.resource.kind === "ModuleWorker",
-              );
-              const worker =
-                workerRelations.length === 1 ? workerRelations[0]?.resource : undefined;
-              if (!worker || worker.metadata.space !== input.space) {
-                throw new TakoformHostError("invalid_argument", 400);
-              }
+              const worker = workerForEndpointAssignment(input.relations, input.space);
               return {
                 reservations: originReservations,
                 worker,
@@ -2192,7 +2184,10 @@ export function createProviderDriver(
         ? undefined
         : { prospectiveDeploymentId: deterministicDeploymentId(input.operationId) };
       let providerBoundaryEntered = false;
-      let activatedAssignment: WorkerEndpointOriginAssignment | null = null;
+      const endpointActivation =
+        endpointPreflight && endpointAssignment
+          ? trackWorkerEndpointActivation(endpointPreflight.reservations, endpointAssignment)
+          : undefined;
       const mutation: {
         readonly operationId: string;
         readonly mode: "initial" | "recovery";
@@ -2237,27 +2232,8 @@ export function createProviderDriver(
             input.executionAuthority,
             Boolean(input.providerHandle),
           );
-          if (endpointAssignment && ticket.phase === "succeeded") {
-            // Asked here, before anything is activated, because this is the last
-            // moment at which the answer is free. The engine holds every receipt
-            // to its Form before it materializes a Resource; when that check ran
-            // there and failed, the reservation had already been activated and
-            // the endpoint's deletion attestation opened, the wire still said
-            // "the host mutated nothing", and the space could never create that
-            // endpoint again. One rule, asked at the point where refusing it
-            // costs nothing.
-            if (!receiptProjectable(input.form, receiptOf(ticket.result))) {
-              throw new TakoformHostError();
-            }
-            try {
-              activatedAssignment =
-                (await originReservations?.activateEndpointAssignment({
-                  assignment: endpointAssignment,
-                  providerOutputs: ticket.result.outputs,
-                })) ?? null;
-            } catch (error) {
-              throw endpointReservationHostError(error);
-            }
+          if (endpointActivation && ticket.phase === "succeeded") {
+            await endpointActivation.activate(input.form, ticket.result);
           }
           return ticket;
         } catch (error) {
@@ -2279,41 +2255,13 @@ export function createProviderDriver(
             ? resultOf(await work(), mutation)
             : await charged(input.tenantId, priceMinor, mutation, work);
       } catch (error) {
-        // An assignment that was never activated is let go of, whether or not
-        // the provider was entered. Keeping it after a failed create is what
-        // made a lost readiness race permanent: the reservation stayed bound to
-        // an endpoint UID whose Resource was never committed, its deletion
-        // attestation could therefore never close, and every later apply — with
-        // a fresh UID, as a re-created resource always has — was refused
-        // `resource_busy` 409 until the reservation aged out a day later.
-        //
-        // Letting go of it reallocates nothing. The reservation stays `bound`
-        // and still owns its canonical origin under the live uniqueness
-        // constraint; only the endpoint witness is dropped, and a recovery that
-        // resumes this operation re-assigns the same endpoint before the
-        // provider is called again.
-        // An activated assignment is let go of too, and through its own seam:
-        // `cancelEndpointAssignment` pins the revision it was handed, which
-        // activation has already moved, so it could never reach one. That is
-        // how a refusal raised after activation left a reservation pinned to an
-        // endpoint UID no Resource would ever name — permanently, because the
-        // reservation id is derived from the Worker and an activated address is
-        // immutable.
-        const activated: WorkerEndpointOriginAssignment | null = activatedAssignment;
-        const letGo = activated
-          ? () => originReservations?.releaseEndpointAssignment(activated)
-          : endpointAssignment
-            ? () => originReservations?.cancelEndpointAssignment(endpointAssignment)
-            : null;
-        if (letGo) {
+        if (endpointActivation) {
           try {
-            await letGo();
-          } catch (cancelError) {
-            // Before dispatch the cancel failure is the only thing that went
-            // wrong, so it is the answer. After dispatch the provider's own
-            // refusal is what the operator has to read, and a witness this
-            // could not drop is repaired by the next mint.
-            if (!providerBoundaryEntered) throw endpointReservationHostError(cancelError);
+            await endpointActivation.compensate();
+          } catch (compensationError) {
+            // After dispatch, preserve the Provider refusal and let the next
+            // mint repair any witness that could not be dropped.
+            if (!providerBoundaryEntered) throw endpointReservationHostError(compensationError);
           }
         }
         // A later wallet/provider refusal speaks only for that boundary. Once
@@ -2538,11 +2486,7 @@ export function createProviderDriver(
         throw new TakoformHostError("resource_busy", 409);
       }
       if (endpointAssignment) {
-        try {
-          await originReservations?.deactivateEndpointAssignment(endpointAssignment);
-        } catch (error) {
-          throw endpointReservationHostError(error);
-        }
+        await deactivateWorkerEndpointAssignment(originReservations, endpointAssignment);
       }
       if (input.atomicDeploymentCommit) {
         return {

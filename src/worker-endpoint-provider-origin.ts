@@ -1,4 +1,11 @@
-import { TakoformHostError, type TakoformStoredResource } from "./takoform/types.ts";
+import { receiptProjectable } from "./takoform/receipt-projection.ts";
+import {
+  type InstalledTakoformForm,
+  type TakoformDriverReceipt,
+  type TakoformDriverRelation,
+  TakoformHostError,
+  type TakoformStoredResource,
+} from "./takoform/types.ts";
 import {
   type WorkerEndpointOriginAssignment,
   WorkerEndpointOriginReservationError,
@@ -15,6 +22,23 @@ type ProviderEndpoint = {
 };
 
 type WorkerIdentity = Pick<TakoformStoredResource["metadata"], "name" | "uid" | "revision">;
+
+export function workerForEndpointAssignment(
+  relations: readonly TakoformDriverRelation[],
+  space: string,
+): TakoformStoredResource {
+  const workerRelations = relations.filter(
+    (relation) =>
+      relation.pointer === "/worker" &&
+      relation.relation === "/worker" &&
+      relation.resource.kind === "ModuleWorker",
+  );
+  const worker = workerRelations.length === 1 ? workerRelations[0]?.resource : undefined;
+  if (!worker || worker.metadata.space !== space) {
+    throw new TakoformHostError("invalid_argument", 400);
+  }
+  return worker;
+}
 
 export async function readWorkerEndpointAssignment(
   reservations: Pick<WorkerEndpointOriginReservations, "endpointAssignment">,
@@ -98,6 +122,59 @@ export async function assignWorkerEndpointOrigin(
       providerPackRef: endpoint.providerPackRef,
       providerInstallationRef: endpoint.providerInstallationRef,
     });
+  } catch (error) {
+    throw endpointReservationHostError(error);
+  }
+}
+
+export function trackWorkerEndpointActivation(
+  reservations: Pick<
+    WorkerEndpointOriginReservations,
+    "activateEndpointAssignment" | "cancelEndpointAssignment" | "releaseEndpointAssignment"
+  >,
+  assignment: WorkerEndpointOriginAssignment,
+) {
+  let activated: WorkerEndpointOriginAssignment | null = null;
+
+  return {
+    async activate(
+      form: InstalledTakoformForm,
+      result: Required<Pick<TakoformDriverReceipt, "observed" | "outputs">>,
+    ): Promise<void> {
+      // A Form refusal must precede activation, which opens the deletion
+      // witness for an endpoint that would never be committed.
+      if (!receiptProjectable(form, { observed: result.observed, outputs: result.outputs })) {
+        throw new TakoformHostError();
+      }
+      try {
+        activated = await reservations.activateEndpointAssignment({
+          assignment,
+          providerOutputs: result.outputs,
+        });
+      } catch (error) {
+        throw endpointReservationHostError(error);
+      }
+    },
+
+    async compensate(): Promise<void> {
+      // Both paths drop the failed endpoint witness without freeing the
+      // Worker's reserved origin. Activation changes the revision, so only
+      // release can undo an activated assignment.
+      if (activated) {
+        await reservations.releaseEndpointAssignment(activated);
+      } else {
+        await reservations.cancelEndpointAssignment(assignment);
+      }
+    },
+  };
+}
+
+export async function deactivateWorkerEndpointAssignment(
+  reservations: Pick<WorkerEndpointOriginReservations, "deactivateEndpointAssignment"> | undefined,
+  assignment: WorkerEndpointOriginAssignment,
+): Promise<void> {
+  try {
+    await reservations?.deactivateEndpointAssignment(assignment);
   } catch (error) {
     throw endpointReservationHostError(error);
   }
