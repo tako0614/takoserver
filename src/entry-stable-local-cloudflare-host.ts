@@ -653,8 +653,25 @@ class LocalCloudflare {
     if (request.headers.get("authorization") !== "Bearer local-cloudflare-authority") {
       return envelope(undefined, 403, [{ code: 9109 }]);
     }
-    let match: RegExpExecArray | null;
+    const accountPath = `/accounts/${ACCOUNT_ID}`;
+    if (path.startsWith(`${accountPath}/d1/`)) {
+      return await this.#fetchD1(path, request);
+    }
+    if (path.startsWith(`${accountPath}/storage/kv/`)) {
+      return await this.#fetchKv(path, request);
+    }
+    const queuesPath = `${accountPath}/queues`;
+    if (path === queuesPath || path.startsWith(`${queuesPath}/`)) {
+      return await this.#fetchQueues(path, request);
+    }
+    if (path.startsWith(`${accountPath}/workers/scripts/`)) {
+      return await this.#fetchWorkers(path, url, request);
+    }
+    return envelope(undefined, 404);
+  }
 
+  async #fetchD1(path: string, request: Request): Promise<Response> {
+    let match: RegExpExecArray | null;
     if (request.method === "POST" && path === `/accounts/${ACCOUNT_ID}/d1/database`) {
       const body = (await request.json()) as { name?: string };
       if (!body.name) return envelope(undefined, 400);
@@ -677,7 +694,11 @@ class LocalCloudflare {
     if (match && request.method === "POST") {
       return await this.#d1Query(decoded(match, 1), request);
     }
+    return envelope(undefined, 404);
+  }
 
+  async #fetchKv(path: string, request: Request): Promise<Response> {
+    let match: RegExpExecArray | null;
     if (request.method === "POST" && path === `/accounts/${ACCOUNT_ID}/storage/kv/namespaces`) {
       const body = (await request.json()) as { title?: string };
       if (!body.title) return envelope(undefined, 400);
@@ -694,7 +715,11 @@ class LocalCloudflare {
     if (match && request.method === "DELETE") {
       return this.#kvNamespaces.delete(decoded(match, 1)) ? envelope({}) : envelope(undefined, 404);
     }
+    return envelope(undefined, 404);
+  }
 
+  async #fetchQueues(path: string, request: Request): Promise<Response> {
+    let match: RegExpExecArray | null;
     if (request.method === "POST" && path === `/accounts/${ACCOUNT_ID}/queues`) {
       const body = (await request.json()) as { queue_name?: string };
       if (!body.queue_name) return envelope(undefined, 400);
@@ -768,8 +793,11 @@ class LocalCloudflare {
       this.#consumers.delete(id);
       return envelope({});
     }
+    return envelope(undefined, 404);
+  }
 
-    match = new RegExp(`^/accounts/${ACCOUNT_ID}/workers/scripts/([^/]+)$`, "u").exec(path);
+  async #fetchWorkers(path: string, url: URL, request: Request): Promise<Response> {
+    let match = new RegExp(`^/accounts/${ACCOUNT_ID}/workers/scripts/([^/]+)$`, "u").exec(path);
     if (match && request.method === "PUT") {
       this.#scripts.add(decoded(match, 1));
       return envelope({});
