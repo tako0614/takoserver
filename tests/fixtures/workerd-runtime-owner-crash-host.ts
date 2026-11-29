@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bytesDigest, canonicalJson } from "../../src/json.ts";
 import {
@@ -386,11 +386,11 @@ try {
   // The owner's errors name only their code; the stack names the refusing check.
   const stack = error instanceof Error ? error.stack : undefined;
   if (mode === "active-recover-sql-unavailable") {
-    await writeFile(
-      join(rootDirectory as string, "sql-failure-ready.json"),
-      JSON.stringify({ code, pid: process.pid }),
-      { mode: 0o600 },
-    );
+    const marker = join(rootDirectory, "sql-failure-ready.json");
+    const temporaryMarker = `${marker}.${process.pid}.tmp`;
+    // The polling parent parses the marker as soon as it becomes visible.
+    await writeFile(temporaryMarker, JSON.stringify({ code, pid: process.pid }), { mode: 0o600 });
+    await rename(temporaryMarker, marker);
   }
   process.stdout.write(
     `${JSON.stringify({ kind: "error", code, detail, phase, pid: process.pid, port, stack })}\n`,
