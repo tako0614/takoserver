@@ -19,6 +19,12 @@ import {
   SELFHOST_DATA_PLANE_OBJECTS_PATH,
   SELFHOST_V2_OBJECT_BUCKET_BINDING_PATH,
 } from "./providers/selfhost-worker-wrapper.ts";
+import type {
+  SelfhostV2ActorBootPort,
+  SelfhostV2WorkflowBootPort,
+  WorkflowDuePoll,
+  WorkflowRunOnce,
+} from "./selfhost/boot-ports.ts";
 import { createSelfhostV2QueueWorkerCapability } from "./selfhost-v2-queue-worker-capability.ts";
 import { createSelfhostV2ScheduledComposition } from "./selfhost-v2-scheduled-composition.ts";
 import type {
@@ -123,75 +129,13 @@ import {
   openWorkerdWorkerRuntimeOwner,
   type WorkerdWorkerRuntimeOwner,
 } from "./workerd-worker-runtime-owner.ts";
-import type { WorkflowRuntime } from "./workflow-execution.ts";
+
+export type { SelfhostV2ActorBootPort, SelfhostV2WorkflowBootPort } from "./selfhost/boot-ports.ts";
 
 type EndpointPorts = Pick<
   Parameters<typeof createWorkerEndpointForm>[0],
   "assignHostname" | "observeTls" | "observeRouteAbsent"
 >;
-
-type ActorOwnerForward = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2ActorForward"]>;
-type ActorOwnerSource = Parameters<ActorOwnerForward["openIncarnation"]>[0];
-type ActorOwnerIncarnation = ReturnType<ActorOwnerForward["openIncarnation"]>;
-type ActorOwnerRetirement = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2ActorRetirement"]>;
-type WorkflowOwnerForward = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2WorkflowForward"]>;
-type WorkflowRunOnce = WorkflowRuntime["runOne"];
-type WorkflowDuePoll = {
-  readonly examined: number;
-  readonly selected: number;
-  readonly outcomes: readonly Awaited<ReturnType<WorkflowRunOnce>>[];
-};
-
-/** Trusted app-layer boot; portable Worker composition only attaches its explicit ports. */
-export interface SelfhostV2ActorBootPort {
-  /** Exact accepted-source withdrawal; no matching Actor child is a no-op. */
-  quiesceIncarnation: ActorOwnerRetirement["quiesceIncarnation"];
-  prepare(input: {
-    readonly sql: Sql;
-    readonly targetKey: string;
-    readonly bundleCustody: NonNullable<ReturnType<typeof createWorkerBundleCustody>>;
-    readonly inspector: ReturnType<typeof createWorkerdWorkerModuleInspector>;
-    readonly ownerForWorker: (uid: string) => Promise<WorkerdWorkerRuntimeOwner | null>;
-    /** One global gate for all restored Actor brokers; false until every proof completes. */
-    readonly actorInvocationReady: () => boolean;
-  }): {
-    readonly namespaceForm: ReturnType<V2OperatorFormFactory>[string];
-    readonly bindingAuthority: NonNullable<
-      Parameters<typeof createInternalV2WorkerVersionForm>[0]["v2ActorBinding"]
-    >;
-    readonly forwardBoot: {
-      openIncarnation(
-        identity: ActorOwnerSource & { readonly principal: string; readonly space: string },
-      ): ActorOwnerIncarnation;
-    };
-  };
-}
-
-/** The Workflow Host and its forward broker share this composition's accepted SQL graph. */
-export interface SelfhostV2WorkflowBootPort {
-  prepare(input: {
-    readonly sql: Sql;
-    readonly clock: Clock;
-    readonly targetKey: string;
-    readonly workerdBinary: string;
-    readonly bundleCustody: NonNullable<ReturnType<typeof createWorkerBundleCustody>>;
-    readonly assetCustody?: NonNullable<ReturnType<typeof createStaticAssetBundleCustody>>;
-    readonly inspector: ReturnType<typeof createWorkerdWorkerModuleInspector>;
-    readonly ownerForWorker: (uid: string) => Promise<WorkerdWorkerRuntimeOwner | null>;
-  }): {
-    readonly workflowForm: ReturnType<V2OperatorFormFactory>[string];
-    readonly bindingAuthority: NonNullable<
-      Parameters<typeof createInternalV2WorkerVersionForm>[0]["v2WorkflowBinding"]
-    >;
-    readonly forwardBoot: WorkflowOwnerForward;
-    /** Bounded, exact-v2-target due poll; the runtime owns final execution authority. */
-    pollWorkflowDue(): Promise<WorkflowDuePoll>;
-    /** One trusted execution call; the runtime retains SQL/native claim authority. */
-    readonly runWorkflowOnce: WorkflowRunOnce;
-    /** Stop guarded Workflow children and release selected owner leases before owner suspension. */
-    close(): Promise<void>;
-  };
-}
 
 /** Artifact inputs needed by Worker composition, independent of app cursor and docs. */
 export interface SelfhostV2WorkerArtifactConfig {
