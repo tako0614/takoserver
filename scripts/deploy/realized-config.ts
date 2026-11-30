@@ -12,7 +12,16 @@ import {
 import { preflightError } from "./errors.ts";
 import { REPOSITORY } from "./process.ts";
 import { type DeployTarget, isArtifactBlobIoQuiescedTarget } from "./target.ts";
-import type { LegacyHostServiceBinding } from "./worker-state.ts";
+
+/**
+ * A legacy Hosted edge is intentionally not part of `DeployTarget`.  Retirement
+ * reads this opaque service identity from the authoritative predecessor and
+ * carries it only through the named transition profile.
+ */
+export interface LegacyHostServiceBinding {
+  readonly service: string;
+  readonly entrypoint: string;
+}
 
 export interface WorkerConfigOptions {
   readonly path: string;
