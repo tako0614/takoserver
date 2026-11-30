@@ -1,5 +1,5 @@
 import type { Sql } from "./ports.ts";
-import { cancelV2QueueBatchBeforeSend } from "./takoform-v2/worker-queue-delivery.ts";
+import { cancelV2QueueBatchBeforeSend } from "./takoform-v2/worker-queue-cancellation.ts";
 
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const PRE_SEND_STATES = new Set(["reserved", "registered"]);
