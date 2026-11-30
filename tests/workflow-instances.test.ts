@@ -482,6 +482,44 @@ describe("Durable workflow events and terminal transitions", () => {
     });
   });
 
+  test("get settles a retained instance before reading and surfaces settlement failure", async () => {
+    const f = fixture(["execution_get_lifetime"]);
+    await f.store.create(SCOPE, { id: "get-lifetime" });
+    f.setNow(START + WORKFLOW_MAX_INSTANCE_LIFETIME_SECONDS * 1_000);
+    const operations: string[] = [];
+    let failSettlement = true;
+    const store = createWorkflowInstances({
+      sql: {
+        query: (sql, params) => {
+          operations.push("read");
+          return f.sql.query(sql, params);
+        },
+        run: (sql, params) => f.sql.run(sql, params),
+        batch: async (statements) => {
+          operations.push("settle");
+          if (failSettlement) throw new Error("injected lifetime batch failure");
+          return await f.sql.batch(statements);
+        },
+      },
+      clock: f.clock,
+      randomId: () => "unused",
+    });
+    await expect(store.get(SCOPE, "get-lifetime")).rejects.toMatchObject({
+      code: "backend_unavailable",
+    });
+    expect(operations).toEqual(["settle"]);
+
+    failSettlement = false;
+    operations.length = 0;
+    expect(await store.get(SCOPE, "get-lifetime")).toEqual({ id: "get-lifetime" });
+    expect(operations).toEqual(["settle", "read"]);
+    expect(
+      await f.sql.query("SELECT status FROM tf_workflow_instances WHERE instance_id = ?", [
+        "get-lifetime",
+      ]),
+    ).toEqual([{ status: "errored" }]);
+  });
+
   test("materializes the candidate definition-mismatch terminal reason", async () => {
     const f = fixture(["execution_definition_mismatch"]);
     await f.store.create(SCOPE, { id: "definition-mismatch" });
