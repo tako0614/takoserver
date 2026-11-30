@@ -3,6 +3,10 @@ import {
   verifyLocalEndpointHttpsSni,
 } from "./selfhost-endpoint-https-tls.ts";
 import type {
+  WorkerdBridgeMessage,
+  WorkerdNativeWebSocket,
+} from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
+import type {
   V2EndpointRouteAbsenceObservation,
   V2EndpointTlsObservation,
 } from "./takoform-v2/worker-endpoint-backend.ts";
@@ -10,11 +14,7 @@ import {
   isCanonicalWorkerEndpointSuffix,
   isWorkerEndpointDnsHostname,
 } from "./worker-endpoint-dns.ts";
-import {
-  WORKER_ENDPOINT_ACTOR_SOCKET_LIMIT,
-  type WorkerdBridgeMessage,
-  type WorkerdNativeWebSocket,
-} from "./workerd-worker-execution-group.ts";
+import { WORKER_ENDPOINT_ACTOR_SOCKET_LIMIT } from "./workerd-worker-execution-group.ts";
 
 const NO_STORE_HEADERS = { "cache-control": "no-store" };
 const HTTPS_PORT = 443;

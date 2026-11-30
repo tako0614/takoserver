@@ -1,9 +1,17 @@
 import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
-import type {
-  WorkerdBridgeMessage,
-  WorkerdNativeWebSocket,
-} from "./workerd-worker-execution-group.ts";
+
+export type WorkerdBridgeMessage = string | ArrayBuffer | Uint8Array;
+
+/** The private upstream socket has immediate termination in addition to DOM close. */
+export type WorkerdNativeWebSocket = WebSocket & {
+  terminate(): void;
+  readonly handshakeHeaders: readonly (readonly [string, string])[];
+  /** Stage native messages before the public upgrade, then drain in order. */
+  forwardMessages(send: (value: WorkerdBridgeMessage) => void): void;
+  /** A close can overtake the public upgrade after the native 101 opens. */
+  getTerminalClose(): CloseEvent | null;
+};
 
 const require = createRequire(import.meta.url);
 const FRAME_LIMIT = 33_554_432;

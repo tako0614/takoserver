@@ -12,7 +12,10 @@ import {
   unlink,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { openSelfhostV2WorkerEndpointUpstreamWebSocket } from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
+import {
+  openSelfhostV2WorkerEndpointUpstreamWebSocket,
+  type WorkerdNativeWebSocket,
+} from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
 import { spawnWorkerdWithParentDeath, workerPortOwnership } from "./workerd-linux-process.ts";
 import { createWorkerdSupervisor, type WorkerdProcess } from "./workerd-supervisor.ts";
 
@@ -26,16 +29,10 @@ const DEPLOYMENT_MANIFEST_NAME = "deployment.json";
 const DEPLOYMENT_PUBLICATIONS_NAME = ".publications";
 const WORKER_POINTER_NAME = "takoserver-site.json";
 
-/** The private upstream socket has immediate termination in addition to DOM close. */
-export type WorkerdBridgeMessage = string | ArrayBuffer | Uint8Array;
-export type WorkerdNativeWebSocket = WebSocket & {
-  terminate(): void;
-  readonly handshakeHeaders: readonly (readonly [string, string])[];
-  /** Stage native messages before the public upgrade, then drain in order. */
-  forwardMessages(send: (value: WorkerdBridgeMessage) => void): void;
-  /** A close can overtake the public upgrade after the native 101 opens. */
-  getTerminalClose(): CloseEvent | null;
-};
+export type {
+  WorkerdBridgeMessage,
+  WorkerdNativeWebSocket,
+} from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
 export const WORKER_ENDPOINT_ACTOR_SOCKET_LIMIT = 33_554_432;
 
 export class WorkerdWorkerExecutionGroupError extends Error {
