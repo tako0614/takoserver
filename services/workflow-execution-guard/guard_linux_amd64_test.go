@@ -336,10 +336,12 @@ func TestDecodeRequestOptionalJournalTokenAndStrictRegisterFields(t *testing.T) 
 
 func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 	tests := []struct {
-		name     string
-		input    string
-		want     []int64
-		wantCode Code
+		name          string
+		input         string
+		want          []int64
+		wantCode      Code
+		wantError     string
+		withoutSender bool
 	}{
 		{name: "accepted", input: journalMarkerPrefix + testIdentity + ":1\n" + journalMarkerPrefix + testIdentity + ":2\n", want: []int64{1, 2}},
 		{name: "wrong-token-is-ordinary", input: journalMarkerPrefix + strings.Repeat("f", 64) + ":9\n" + journalMarkerPrefix + testIdentity + ":1\n", want: []int64{1}},
@@ -352,6 +354,15 @@ func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 		{name: "missing-sequence", input: journalMarkerPrefix + testIdentity + "\n", wantCode: CodeProtocolJournal},
 		{name: "noncanonical-sequence", input: journalMarkerPrefix + testIdentity + ":01\n", wantCode: CodeProtocolJournal},
 		{name: "oversized-trusted-marker", input: journalMarkerPrefix + testIdentity + ":" + strings.Repeat("1", MaxFrameBytes) + "\n", wantCode: CodeProtocolJournal},
+		{name: "unavailable-sender-without-marker", input: "ordinary diagnostic\n", withoutSender: true},
+		{
+			name: "unavailable-sender-with-valid-marker", input: journalMarkerPrefix + testIdentity + ":1\n",
+			withoutSender: true, wantCode: CodeProtocolJournal, wantError: "protocol_journal: journal writer unavailable",
+		},
+		{
+			name: "invalid-marker-before-unavailable-sender", input: journalMarkerPrefix + testIdentity + ":2\n",
+			withoutSender: true, wantCode: CodeProtocolJournal, wantError: "protocol_journal: journal sequence is not consecutive",
+		},
 	}
 	for _, testCase := range tests {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -364,9 +375,13 @@ func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 			var output bytes.Buffer
 			replyWriter := newReplyWriter(&output, nil)
 			replyWriter.start()
+			var sendJournal func(int64) error
+			if !testCase.withoutSender {
+				sendJournal = replyWriter.sendJournal
+			}
 			var terminalCode Code
 			stream := newJournalStream(testIdentity, reader)
-			go stream.run(func(code Code) { terminalCode = code }, replyWriter)
+			go stream.run(func(code Code) { terminalCode = code }, sendJournal)
 			if _, err := io.WriteString(writer, testCase.input); err != nil && testCase.wantCode == "" {
 				t.Fatal(err)
 			}
@@ -378,6 +393,9 @@ func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 			}
 			if terminalCode != testCase.wantCode {
 				t.Fatalf("terminal code = %s, want %s", terminalCode, testCase.wantCode)
+			}
+			if got := stream.errorValue(); testCase.wantError != "" && (got == nil || got.Error() != testCase.wantError) {
+				t.Fatalf("journal error = %v, want %s", got, testCase.wantError)
 			}
 			// Enqueue a barrier to ensure accepted journal frames reached the
 			// bounded writer before inspecting the output bytes.

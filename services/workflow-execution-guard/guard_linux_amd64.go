@@ -93,7 +93,7 @@ func Run(options Options) error {
 
 	controller := newController(options.WorkerdBinary)
 	writer := newReplyWriter(options.Out, controller.signalWriterFailure)
-	controller.setJournalWriter(writer)
+	controller.setJournalSender(writer.sendJournal)
 	writer.start()
 
 	inputEvents := make(chan inputEvent, 1)
@@ -732,7 +732,7 @@ func (stream *journalStream) close() {
 	})
 }
 
-func (stream *journalStream) run(signal func(Code), writer *replyWriter) {
+func (stream *journalStream) run(signal func(Code), sendJournal func(int64) error) {
 	defer stream.close()
 	defer close(stream.done)
 	reader := bufio.NewReaderSize(stream.stderr, 4096)
@@ -763,11 +763,11 @@ func (stream *journalStream) run(signal func(Code), writer *replyWriter) {
 			stream.fail(signal, guardError(CodeProtocolJournal, errors.New("journal sequence is not consecutive")))
 			return
 		}
-		if writer == nil {
+		if sendJournal == nil {
 			stream.fail(signal, guardError(CodeProtocolJournal, errors.New("journal writer unavailable")))
 			return
 		}
-		if err := writer.sendJournal(sequence); err != nil {
+		if err := sendJournal(sequence); err != nil {
 			stream.fail(signal, err)
 			return
 		}
@@ -863,7 +863,7 @@ type controller struct {
 	terminalError Code
 	identity      string
 	journalToken  string
-	journalWriter *replyWriter
+	journalSender func(int64) error
 	journal       *journalStream
 	lastID        int64
 	deadlineAt    int64
@@ -891,9 +891,9 @@ func newController(binary string) *controller {
 	}
 }
 
-func (controller *controller) setJournalWriter(writer *replyWriter) {
+func (controller *controller) setJournalSender(sendJournal func(int64) error) {
 	controller.mu.Lock()
-	controller.journalWriter = writer
+	controller.journalSender = sendJournal
 	controller.mu.Unlock()
 }
 
@@ -1281,7 +1281,7 @@ func (controller *controller) spawnChild(
 	command.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	controller.mu.Lock()
 	journalToken := controller.journalToken
-	journalWriter := controller.journalWriter
+	journalSender := controller.journalSender
 	controller.mu.Unlock()
 	stdin, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
 	if err != nil {
@@ -1374,7 +1374,7 @@ func (controller *controller) spawnChild(
 		controller.child = command.Process
 	}
 	controller.mu.Unlock()
-	go stream.run(controller.signal, journalWriter)
+	go stream.run(controller.signal, journalSender)
 	if stopped {
 		killErr := killAndWait(command.Process)
 		attempt.setKillError(killErr)
