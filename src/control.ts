@@ -83,7 +83,7 @@ import {
 } from "./runtime-input-preparations.ts";
 import { type SharedAuthSession, SharedAuthSessionError } from "./shared-auth-session.ts";
 import { parseStrictJson, StrictJsonError } from "./strict-json.ts";
-import { type SubscriptionPayments, stripeBillingFailure } from "./stripe-billing.ts";
+import { stripeBillingFailure } from "./stripe-billing.ts";
 import {
   type createStripeCardSetup,
   StripeCardSetupError,
@@ -98,6 +98,7 @@ import {
   SubscriptionCommandReceiptError,
   type SubscriptionCommandReceipts,
 } from "./subscription-command-receipts.ts";
+import type { SubscriptionPayments } from "./subscription-payments.ts";
 import { formSupportProfile } from "./takoform/forms.ts";
 import { isSpaceId } from "./takoform/space-id.ts";
 import type { OperationListing, ResourceListing } from "./takoform/store.ts";

@@ -13,7 +13,7 @@ import { MAX_JSON_REQUEST_BODY_BYTES, readBoundedRequestBody } from "./request-b
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import type { SharedAuthSession } from "./shared-auth-session.ts";
 import { parseStrictJson } from "./strict-json.ts";
-import type { SubscriptionPayments } from "./stripe-billing.ts";
+import type { SubscriptionPayments } from "./subscription-payments.ts";
 
 type Selection = NonNullable<ReturnType<SharedAuthSession["finalSessionSelection"]>>;
 

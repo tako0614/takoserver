@@ -9,7 +9,11 @@ import { canonicalJson } from "./json.ts";
 import { stripeRefundSource } from "./ledger.ts";
 import { MoneyError, minorToMicros } from "./money.ts";
 import { OrgTopUpError, type OrgTopUps } from "./org-top-up.ts";
-import type { FundingCredit, PaymentEventContext } from "./payment-events.ts";
+import type {
+  BillingReconcileReport,
+  FundingCredit,
+  PaymentEventContext,
+} from "./payment-events.ts";
 import { type Clock, type Row, type Sql, SqlError } from "./ports.ts";
 import {
   type StripeBillingClient,
@@ -49,12 +53,15 @@ import { createSubscriptionCommandReceipts } from "./subscription-command-receip
 import {
   type Association,
   type CancellationReceipt,
-  type CheckoutReceipt,
   createSubscriptionCustody,
   SubscriptionCustodyError,
   type SubscriptionManagementContext,
   type SubscriptionManagementPredicate,
 } from "./subscription-custody.ts";
+import type { SubscriptionPayments } from "./subscription-payments.ts";
+
+export type { BillingReconcileReport } from "./payment-events.ts";
+export type { SubscriptionPayments } from "./subscription-payments.ts";
 
 const PURPOSE = "hosted_subscription";
 const TYPES = [
@@ -157,21 +164,6 @@ function noConnect(object: Record<string, unknown>): void {
     refuse("wrong_account");
 }
 
-export interface SubscriptionPayments {
-  readonly planTable: HostedPricing["hostedPlanTable"];
-  read(organizationId: string): Promise<Record<string, unknown> | null>;
-  begin(input: {
-    organizationId: string;
-    reference: string;
-    planKey: string;
-  }): Promise<CheckoutReceipt>;
-  change(input: {
-    organizationId: string;
-    reference: string;
-    cancelAtPeriodEnd: boolean;
-    expectedSubscriptionRef: string;
-  }): Promise<CancellationReceipt>;
-}
 /** Retained pricing data for a proposed pre-C0 choice, without displayed terms or consent. */
 export interface SelectedSubscriptionStartEconomicR1 {
   readonly kind: "subscription-start";
@@ -247,14 +239,6 @@ export function assertStripeBillingSubscriptionExtensionContext(
     billingAuthority: context.realm.billingAuthority,
   });
 }
-export interface BillingReconcileReport {
-  readonly examined: number;
-  readonly applied: number;
-  readonly unresolved: number;
-  readonly truncated: boolean;
-  readonly handlerVersion: 1;
-}
-
 type PaidPlan = Extract<
   HostedPricing["hostedPlanTable"]["plans"][number],
   { readonly tier: "subscription" }
