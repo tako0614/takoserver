@@ -66,7 +66,6 @@ import {
   WORKER_ENDPOINT_FORM_URL,
 } from "./takoform-v2/forms/worker-specs.ts";
 import type { V2Execution } from "./takoform-v2/types.ts";
-import type { V2CodeConfiguredInputReader } from "./takoform-v2/worker-lifecycle-backend.ts";
 import type {
   V2WorkerPublicationResolution,
   V2WorkerPublicationSnapshot,
@@ -82,6 +81,7 @@ import {
   type V2WorkerPublicationResult,
   type V2WorkerServiceBindingClaim,
 } from "./takoform-v2/worker-static-publication.ts";
+import type { V2CodeConfiguredInputReader } from "./takoform-v2/worker-version-configured-input-reader.ts";
 import {
   type LinuxProcessIdentity,
   linuxProcessLiveness,
