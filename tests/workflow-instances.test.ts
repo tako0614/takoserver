@@ -11,7 +11,7 @@ import {
   WORKFLOW_MAX_INSTANCE_LIFETIME_SECONDS,
   WORKFLOW_MAX_TERMINAL_RETENTION_SECONDS,
   type WorkflowScope,
-} from "../src/workflow-instances.ts";
+} from "../src/workflow/workflow-instances.ts";
 
 const MIGRATION = [
   "0050_workflow_instances.sql",

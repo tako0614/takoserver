@@ -7,8 +7,8 @@ import type {
   WorkerdSelectedActiveVersion,
 } from "../workerd-runtime.ts";
 import type { WorkerdWorkflowSelection } from "../workerd-workflow-preparation.ts";
+import type { WorkflowRunIdentity } from "../workflow/workflow-execution.ts";
 import { WorkflowRuntimeError } from "../workflow-driver.ts";
-import type { WorkflowRunIdentity } from "../workflow-execution.ts";
 import { V2_SQLITE_ADAPTER_MODULE, V2_SQLITE_INTRINSIC_MODULE } from "./worker-code-runtime.ts";
 import type { createV2WorkerPublicationState } from "./worker-publication-state.ts";
 import {

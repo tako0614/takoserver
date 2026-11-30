@@ -10,9 +10,9 @@ import {
   type V2WorkflowNativeOwnerPort,
 } from "./takoform-v2/workflow-native-selection.ts";
 import type { WorkerModuleSemanticInspector } from "./worker-module-inspection-contract.ts";
-import { createWorkflowRuntime } from "./workflow-execution.ts";
+import { createWorkflowRuntime } from "./workflow/workflow-execution.ts";
+import { createV2WorkflowResourceAuthority } from "./workflow/workflow-v2-resource-authority.ts";
 import { createWorkerdWorkflowExecutionHost } from "./workflow-runtime-workerd.ts";
-import { createV2WorkflowResourceAuthority } from "./workflow-v2-resource-authority.ts";
 
 /**
  * Internal, unmounted v2 Workflow composition. Its SQL object is shared by

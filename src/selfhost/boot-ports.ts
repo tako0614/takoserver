@@ -9,7 +9,7 @@ import type {
   OpenWorkerdWorkerRuntimeOwnerOptions,
   WorkerdWorkerRuntimeOwner,
 } from "../workerd-worker-runtime-owner.ts";
-import type { WorkflowRuntime } from "../workflow-execution.ts";
+import type { WorkflowRuntime } from "../workflow/workflow-execution.ts";
 
 type ActorOwnerForward = NonNullable<OpenWorkerdWorkerRuntimeOwnerOptions["v2ActorForward"]>;
 type ActorOwnerSource = Parameters<ActorOwnerForward["openIncarnation"]>[0];

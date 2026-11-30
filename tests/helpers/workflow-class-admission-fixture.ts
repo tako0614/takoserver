@@ -18,8 +18,8 @@ import {
 import type { V2Form } from "../../src/takoform-v2/types.ts";
 import { createDurableWorkflowForm } from "../../src/takoform-v2/workflow-backend.ts";
 import { createV2WorkflowClassAdmission } from "../../src/takoform-v2/workflow-class-admission.ts";
-import { createWorkflowRuntime } from "../../src/workflow-execution.ts";
-import { createV2WorkflowResourceAuthority } from "../../src/workflow-v2-resource-authority.ts";
+import { createWorkflowRuntime } from "../../src/workflow/workflow-execution.ts";
+import { createV2WorkflowResourceAuthority } from "../../src/workflow/workflow-v2-resource-authority.ts";
 
 export const PRINCIPAL = "org:workflow-admission";
 const SPACE = "production";

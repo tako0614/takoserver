@@ -1,5 +1,5 @@
-import type { TakoformInterfaceRef } from "./interface-ref.ts";
-import { type Clock, type JsonObject, type Row, type Sql, SqlError } from "./ports.ts";
+import type { TakoformInterfaceRef } from "../interface-ref.ts";
+import { type Clock, type JsonObject, type Row, type Sql, SqlError } from "../ports.ts";
 import {
   addDuration,
   DocumentValidationError,
@@ -13,7 +13,7 @@ import {
   plainInputRecord,
   rowValue,
   WorkflowInputError,
-} from "./workflow-data.ts";
+} from "../workflow-data.ts";
 import {
   requireWorkflowResourceDeletionContribution,
   type WorkflowResourceDeletionContribution,
@@ -26,7 +26,7 @@ import {
   v2WorkflowReadySql,
 } from "./workflow-v2-resource-authority.ts";
 
-export { WORKFLOW_MAX_DOCUMENT_BYTES, WORKFLOW_MAX_TOP_PROPERTIES } from "./workflow-data.ts";
+export { WORKFLOW_MAX_DOCUMENT_BYTES, WORKFLOW_MAX_TOP_PROPERTIES } from "../workflow-data.ts";
 
 /** The status vocabulary released by worker.workflow@1.0.0. */
 export type WorkflowInstanceStatus =

@@ -1,5 +1,5 @@
 import type { Clock, Sql } from "../ports.ts";
-import type { WorkflowRuntime } from "../workflow-execution.ts";
+import type { WorkflowRuntime } from "../workflow/workflow-execution.ts";
 import type { V2FormFrontFace } from "./form-frontface.ts";
 import {
   DURABLE_WORKFLOW_FORM_URL,

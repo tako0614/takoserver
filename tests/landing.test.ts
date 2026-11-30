@@ -26,7 +26,7 @@ import {
   WORKER_ENDPOINT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { DURABLE_WORKFLOW_FORM_URL } from "../src/workflow-v2-resource-authority.ts";
+import { DURABLE_WORKFLOW_FORM_URL } from "../src/workflow/workflow-v2-resource-authority.ts";
 
 /** "SQLiteMigrationSet 0.4.0" for the exact Form URL the Host composes. */
 function formLabel(url: string): string {

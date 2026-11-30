@@ -1,4 +1,4 @@
-import type { Sql } from "./ports.ts";
+import type { Sql } from "../ports.ts";
 
 export const DURABLE_WORKFLOW_FORM_URL =
   "https://edge.forms.takoform.com/forms/DurableWorkflow/0.3.0/" as const;

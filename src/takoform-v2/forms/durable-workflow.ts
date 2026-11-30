@@ -1,7 +1,7 @@
 import type { V2ReferenceRequirement } from "../types.ts";
 import { MODULE_WORKER_FORM_URL } from "./worker-specs.ts";
 
-export { DURABLE_WORKFLOW_FORM_URL } from "../../workflow-v2-resource-authority.ts";
+export { DURABLE_WORKFLOW_FORM_URL } from "../../workflow/workflow-v2-resource-authority.ts";
 
 const CLASS_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/u;
 const RESOURCE_UID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;

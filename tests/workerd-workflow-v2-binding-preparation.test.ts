@@ -15,7 +15,7 @@ import {
 } from "../src/selfhost-socket-layout.ts";
 import type { WorkerdPrivateServiceLease, WorkerdSite } from "../src/workerd-runtime.ts";
 import { prepareWorkerdWorkflowExecution } from "../src/workerd-workflow-preparation.ts";
-import type { WorkflowRunIdentity } from "../src/workflow-execution.ts";
+import type { WorkflowRunIdentity } from "../src/workflow/workflow-execution.ts";
 import { mkdtempForSockets } from "./helpers/socket-temp-root.ts";
 
 const encoder = new TextEncoder();

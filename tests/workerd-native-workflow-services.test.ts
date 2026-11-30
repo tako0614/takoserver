@@ -20,7 +20,7 @@ import {
   type WorkerdDeploymentPublication,
   type WorkerdServiceBinding,
 } from "../src/workerd-runtime.ts";
-import { createWorkflowRuntime } from "../src/workflow-execution.ts";
+import { createWorkflowRuntime } from "../src/workflow/workflow-execution.ts";
 import { nativeEvidenceBinary } from "./helpers/native-evidence.ts";
 import { mkdtempForSockets } from "./helpers/socket-temp-root.ts";
 

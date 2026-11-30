@@ -15,7 +15,7 @@ import {
   assertWorkflowResourceDeletionReady,
   isSelectedWorkflowResourceFormRef,
   type WorkflowResourceDeletionContribution,
-} from "../workflow-resource-lifecycle.ts";
+} from "../workflow/workflow-resource-lifecycle.ts";
 import {
   type AcceptedAuthoritySummary,
   assertAcceptedAuthorityGrant,

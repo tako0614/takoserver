@@ -11,7 +11,7 @@ import type {
   WorkerdWorkflowForwardPublication,
   WorkerdWorkflowForwardSocket,
 } from "../workerd-runtime.ts";
-import type { WorkflowRuntime } from "../workflow-execution.ts";
+import type { WorkflowRuntime } from "../workflow/workflow-execution.ts";
 import { parseWorkerVersionSpec, WORKER_VERSION_FORM_URL } from "./forms/worker-specs.ts";
 import type { V2WorkflowBindingClaim } from "./workflow-binding-authority.ts";
 import {

@@ -17,7 +17,7 @@ import {
   type WorkerdSelectedVersionIdentity,
   type WorkerdServiceBinding,
 } from "../src/workerd-runtime.ts";
-import type { WorkflowRunIdentity } from "../src/workflow-execution.ts";
+import type { WorkflowRunIdentity } from "../src/workflow/workflow-execution.ts";
 
 const encoder = new TextEncoder();
 const journalToken = "a".repeat(64);

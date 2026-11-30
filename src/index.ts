@@ -327,4 +327,4 @@ export {
   type WorkflowInstancesOptions,
   type WorkflowScope,
   type WorkflowSweepOptions,
-} from "./workflow-instances.ts";
+} from "./workflow/workflow-instances.ts";

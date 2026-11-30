@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Socket } from "node:net";
 import { dirname, isAbsolute } from "node:path";
 import type { SelfhostWorkflowPrivateOwner } from "./selfhost-workflow-private-owner.ts";
+import { WorkflowInstanceError, type WorkflowScope } from "./workflow/workflow-instances.ts";
 import {
   DocumentValidationError,
   encodeDocument,
@@ -11,7 +12,6 @@ import {
   normalizeScope,
 } from "./workflow-data.ts";
 import { isWorkflowRuntimeError } from "./workflow-driver.ts";
-import { WorkflowInstanceError, type WorkflowScope } from "./workflow-instances.ts";
 
 const TOKEN_HEADER = "x-takoserver-private-workflow-binding-token";
 const SCHEMA = "takoserver.selfhost-workflow-binding-result@v1";

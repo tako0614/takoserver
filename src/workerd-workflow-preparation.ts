@@ -13,9 +13,9 @@ import {
   type WorkerdSite,
   writeWorkerdPrivateExecution,
 } from "./workerd-runtime.ts";
+import type { WorkflowRunIdentity } from "./workflow/workflow-execution.ts";
+import { isExactWorkflowV3InterfaceRef } from "./workflow/workflow-instances.ts";
 import { WorkflowRuntimeError } from "./workflow-driver.ts";
-import type { WorkflowRunIdentity } from "./workflow-execution.ts";
-import { isExactWorkflowV3InterfaceRef } from "./workflow-instances.ts";
 
 /**
  * Secret-bearing, already selected execution graph supplied by the trusted Host.

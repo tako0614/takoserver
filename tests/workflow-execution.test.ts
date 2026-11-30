@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import type { TakoformInterfaceRef } from "../src/interface-ref.ts";
 import type { JsonObject, Sql } from "../src/ports.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
-import { encodeDocument } from "../src/workflow-data.ts";
 import {
   createWorkflowRuntime,
   type WorkflowApplicationOutcome,
@@ -13,11 +12,12 @@ import {
   type WorkflowRunIdentity,
   WorkflowRuntimeError,
   WorkflowStepError,
-} from "../src/workflow-execution.ts";
+} from "../src/workflow/workflow-execution.ts";
 import {
   WORKFLOW_MAX_INSTANCE_LIFETIME_SECONDS,
   WORKFLOW_MAX_TERMINAL_RETENTION_SECONDS,
-} from "../src/workflow-instances.ts";
+} from "../src/workflow/workflow-instances.ts";
+import { encodeDocument } from "../src/workflow-data.ts";
 
 const START = Date.UTC(2026, 0, 1);
 const SCOPE = { tenantId: "tenant", workflowResourceUid: "workflow" };

@@ -13,7 +13,7 @@ import type {
   WorkflowApplicationOutcome,
   WorkflowDriver,
   WorkflowRunIdentity,
-} from "../src/workflow-execution.ts";
+} from "../src/workflow/workflow-execution.ts";
 
 const identity: WorkflowRunIdentity = {
   scope: { tenantId: "tenant", workflowResourceUid: "workflow" },
