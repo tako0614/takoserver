@@ -161,7 +161,7 @@ const LAYERS: readonly Layer[] = [
   {
     name: "v2-queue-manager",
     match:
-      /^src\/takoform-v2\/(?:worker-queue-(?:admission|delivery|scheduler|schema)|forms\/(?:at-least-once-queue|queue-consumer)-backend)\.ts$/u,
+      /^src\/takoform-v2\/(?:worker-queue-(?:admission|cancellation|delivery|scheduler|schema)|forms\/(?:at-least-once-queue|queue-consumer)-backend)\.ts$/u,
     may: ["core", "domain", "v2-contract", "v2-form", "v2-runtime", "v2-queue-manager"],
   },
   {

@@ -16,6 +16,10 @@ import {
   WORKER_VERSION_FORM_URL,
 } from "./forms/worker-specs.ts";
 import type { V2QueueConsumerCapability } from "./worker-queue-admission.ts";
+import {
+  cancelV2QueueBatchBeforeSend,
+  refuseExpiredV2QueueBatchReservations,
+} from "./worker-queue-cancellation.ts";
 import { v2QueueBatchSQLiteSchemaReady } from "./worker-queue-schema.ts";
 
 export type {
@@ -23,6 +27,7 @@ export type {
   V2QueueBatchSQLiteCustody,
   V2QueueBatchTerminal,
 } from "../queue-v2-batch-custody-contract.ts";
+export { cancelV2QueueBatchBeforeSend } from "./worker-queue-cancellation.ts";
 
 const DB_NOW_MS =
   "(CAST(strftime('%s', 'now') AS INTEGER) * 1000 + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER))";
@@ -615,60 +620,6 @@ export async function confirmV2QueueBatchSQLiteDrained(
   );
 }
 
-/** Pre-send only; a sent or retired execution cannot be canceled by a clock. */
-export async function cancelV2QueueBatchBeforeSend(
-  sql: Sql,
-  input: {
-    readonly batchId: string;
-    readonly reservationToken: string;
-  },
-): Promise<boolean> {
-  const batchId = input.batchId;
-  const reservationToken = input.reservationToken;
-  if (
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(batchId) ||
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(reservationToken)
-  )
-    return false;
-  try {
-    await sql.batch([
-      {
-        sql: `UPDATE queue_v2_batch_executions SET state = 'pre_effect_refused'
-          WHERE batch_id = ? AND reservation_token = ?
-            AND state IN ('reserved','registered')`,
-        params: [batchId, reservationToken],
-      },
-      {
-        sql: `UPDATE selfhost_queue_messages
-          SET visible_at_ms = ${DB_NOW_MS},
-              deliveries = CASE WHEN deliveries > 0 THEN deliveries - 1 ELSE 0 END,
-              lease_token = NULL,lease_expires_at_ms = NULL,
-              lease_consumer_id = NULL,lease_generation = NULL,
-              lease_max_retries = NULL,lease_retry_delay_seconds = NULL,
-              lease_dead_letter_queue_id = NULL,
-              lease_dead_letter_delivery_delay_seconds = NULL,
-              lease_dead_letter_retention_seconds = NULL
-          WHERE EXISTS (SELECT 1 FROM queue_v2_batch_executions execution
-            WHERE execution.batch_id = ? AND execution.reservation_token = ?
-              AND execution.state = 'pre_effect_refused'
-              AND execution.queue_id = selfhost_queue_messages.queue_id
-              AND execution.consumer_uid = selfhost_queue_messages.lease_consumer_id
-              AND execution.consumer_generation = selfhost_queue_messages.lease_generation
-              AND execution.lease_token = selfhost_queue_messages.lease_token)`,
-        params: [batchId, reservationToken],
-      },
-    ]);
-  } catch {
-    /* Reopen the exact pre-send cancellation after a lost SQL ACK. */
-  }
-  const rows = await sql.query(
-    `SELECT state FROM queue_v2_batch_executions
-     WHERE batch_id = ? AND reservation_token = ? LIMIT 2`,
-    [batchId, reservationToken],
-  );
-  return rows.length === 1 && rows[0]?.state === "pre_effect_refused";
-}
-
 /** Native owner calls immediately before one one-shot queue event send. */
 export async function authorizeV2QueueBatchSend(
   sql: Sql,
@@ -1093,14 +1044,7 @@ export function createV2QueueDelivery(options: {
       });
       if (readiness.state === "inactive") return { kind: "unknown" };
       if (readiness.state !== "ready") return { kind: "idle" };
-      // Expiry only recovers an execution for which no send was authorized.
-      // An unknown native outcome continues to occupy its slot indefinitely.
-      await sql.run(
-        `UPDATE queue_v2_batch_executions SET state = 'pre_effect_refused'
-         WHERE consumer_uid = ? AND state IN ('reserved','registered')
-           AND reservation_until_ms <= ${DB_NOW_MS}`,
-        [identity.consumerUid],
-      );
+      await refuseExpiredV2QueueBatchReservations(sql, identity.consumerUid);
       const [capacity] = await sql.query(
         `SELECT count(*) AS n FROM queue_v2_batch_executions
          WHERE consumer_uid = ? AND state IN ('reserved','registered','send_authorized')`,
