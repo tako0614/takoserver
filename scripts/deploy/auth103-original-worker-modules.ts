@@ -16,9 +16,9 @@ import { canonicalJson } from "../../src/json.ts";
 import { readAuth103HistoricalPublication } from "./auth103-historical-publication.ts";
 import { DeployError, type DeployPhase, preflightError, verificationError } from "./errors.ts";
 import {
-  inspectMoneyNativeBuildDependencyTree,
-  inspectMoneyNativeBuildSourceTree,
-} from "./money-native-build-closure.ts";
+  inspectNativeBuildDependencyTree,
+  inspectNativeBuildSourceTree,
+} from "./native-build-tree-reader.ts";
 import { REPOSITORY } from "./process.ts";
 import { type DeployTarget, loadTarget, targetPath } from "./target.ts";
 
@@ -32,7 +32,7 @@ interface OriginalModuleBytes {
   readonly mode: "historical-two-module" | "future-single-module";
 }
 
-type DependencySnapshot = ReturnType<typeof inspectMoneyNativeBuildDependencyTree>;
+type DependencySnapshot = ReturnType<typeof inspectNativeBuildDependencyTree>;
 
 export function assertOriginalDependencyReplayUnchanged(
   before: { readonly selected: DependencySnapshot; readonly current: DependencySnapshot },
@@ -106,7 +106,7 @@ function exactOriginalSource(root: string, commit: string, commonDirectory: stri
       }
       return { path: match[3], blob: match[2], executable: match[1] === "100755" };
     });
-  inspectMoneyNativeBuildSourceTree(root, entries);
+  inspectNativeBuildSourceTree(root, entries);
 }
 
 function originalCheckout(commit: string): {
@@ -129,15 +129,11 @@ function originalCheckout(commit: string): {
     .map((record) => record.find((line) => line.startsWith("worktree "))?.slice(9))
     .filter((path): path is string => path !== undefined)
     .sort();
-  const currentDependencies = inspectMoneyNativeBuildDependencyTree(
-    join(REPOSITORY, "node_modules"),
-  );
+  const currentDependencies = inspectNativeBuildDependencyTree(join(REPOSITORY, "node_modules"));
   for (const path of candidates) {
     try {
       exactOriginalSource(path, commit, commonDirectory);
-      const selectedDependencies = inspectMoneyNativeBuildDependencyTree(
-        join(path, "node_modules"),
-      );
+      const selectedDependencies = inspectNativeBuildDependencyTree(join(path, "node_modules"));
       if (selectedDependencies.contentDigest !== currentDependencies.contentDigest) continue;
       return { root: path, selectedDependencies, currentDependencies };
     } catch {
@@ -257,10 +253,8 @@ try {
         ),
       ),
     );
-    const selectedDependenciesAfter = inspectMoneyNativeBuildDependencyTree(
-      join(root, "node_modules"),
-    );
-    const currentDependenciesAfter = inspectMoneyNativeBuildDependencyTree(
+    const selectedDependenciesAfter = inspectNativeBuildDependencyTree(join(root, "node_modules"));
+    const currentDependenciesAfter = inspectNativeBuildDependencyTree(
       join(REPOSITORY, "node_modules"),
     );
     assertOriginalDependencyReplayUnchanged(

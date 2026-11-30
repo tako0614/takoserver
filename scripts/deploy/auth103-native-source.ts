@@ -26,9 +26,9 @@ import { readAuth103CanonicalMigrationSource } from "./auth103-canonical-migrati
 import { createAuth103CanonicalSourceArtifacts } from "./auth103-canonical-recipes.ts";
 import { preflightError } from "./errors.ts";
 import {
-  inspectMoneyNativeBuildDependencyTree,
-  inspectMoneyNativeBuildSourceTree,
-} from "./money-native-build-closure.ts";
+  inspectNativeBuildDependencyTree,
+  inspectNativeBuildSourceTree,
+} from "./native-build-tree-reader.ts";
 import { type DeployProcess, REPOSITORY, runCommand, WRANGLER } from "./process.ts";
 import type { DeployTarget } from "./target.ts";
 
@@ -246,11 +246,11 @@ function captureRegisteredBuildClosure(sourceRoot: string, commit: string) {
         throw preflightError("Auth103 build source tree has unsupported entries");
       return Object.freeze({ path: match[3], blob: match[2], executable: match[1] === "100755" });
     });
-  const sourceTree = inspectMoneyNativeBuildSourceTree(sourceRoot, expected);
-  const ownerSource = inspectMoneyNativeBuildSourceTree(ownerRoot, expected);
-  const dependencies = inspectMoneyNativeBuildDependencyTree(dependencyRoot);
+  const sourceTree = inspectNativeBuildSourceTree(sourceRoot, expected);
+  const ownerSource = inspectNativeBuildSourceTree(ownerRoot, expected);
+  const dependencies = inspectNativeBuildDependencyTree(dependencyRoot);
   const selectedDependenciesRoot = join(sourceRoot, "node_modules");
-  const selectedDependencies = inspectMoneyNativeBuildDependencyTree(selectedDependenciesRoot);
+  const selectedDependencies = inspectNativeBuildDependencyTree(selectedDependenciesRoot);
   if (selectedDependencies.contentDigest !== dependencies.contentDigest)
     throw preflightError("Auth103 selected dependencies differ from the original owner closure");
   for (const root of new Set([sourceRoot, ownerRoot])) {
@@ -274,6 +274,7 @@ function captureRegisteredBuildClosure(sourceRoot: string, commit: string) {
     join(ownerRoot, "scripts/deploy/worker-artifact.ts"),
     join(ownerRoot, "scripts/deploy/realized-config.ts"),
     join(ownerRoot, "scripts/deploy/money-native-build-closure.ts"),
+    join(ownerRoot, "scripts/deploy/native-build-tree-reader.ts"),
   ];
   const toolSnapshot = () =>
     JSON.stringify(
@@ -307,13 +308,13 @@ function captureRegisteredBuildClosure(sourceRoot: string, commit: string) {
       originalBun.spawnSync !== originalSpawnSync ||
       realpathSync(WRANGLER) !== wrangler ||
       toolSnapshot() !== tools ||
-      inspectMoneyNativeBuildSourceTree(sourceRoot, expected).identityDigest !==
+      inspectNativeBuildSourceTree(sourceRoot, expected).identityDigest !==
         sourceTree.identityDigest ||
-      inspectMoneyNativeBuildSourceTree(ownerRoot, expected).identityDigest !==
+      inspectNativeBuildSourceTree(ownerRoot, expected).identityDigest !==
         ownerSource.identityDigest ||
-      inspectMoneyNativeBuildDependencyTree(dependencyRoot).identityDigest !==
+      inspectNativeBuildDependencyTree(dependencyRoot).identityDigest !==
         dependencies.identityDigest ||
-      inspectMoneyNativeBuildDependencyTree(selectedDependenciesRoot).identityDigest !==
+      inspectNativeBuildDependencyTree(selectedDependenciesRoot).identityDigest !==
         selectedDependencies.identityDigest
     )
       throw preflightError("Auth103 source/dependency/tool closure changed during its build");
