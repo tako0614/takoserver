@@ -1,5 +1,4 @@
 import type { Accounts, Principal } from "./auth.ts";
-import type { Checkout } from "./control.ts";
 import {
   type HostedBrowserBillingChoice,
   type HostedBrowserBillingCurrentSelection,
@@ -9,6 +8,7 @@ import {
   sameHostedBrowserBillingScope,
 } from "./financial-hosted-browser-continuation.ts";
 import { invokeCaptured } from "./financial-hosted-captured-method.ts";
+import type { Checkout } from "./payment-checkout-port.ts";
 import { MAX_JSON_REQUEST_BODY_BYTES, readBoundedRequestBody } from "./request-body.ts";
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import type { SharedAuthSession } from "./shared-auth-session.ts";

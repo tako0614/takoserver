@@ -1,7 +1,7 @@
-import type { Checkout } from "./control.ts";
 import type { HostedPricing } from "./hosted-pricing.ts";
 import type { FundingSettlementVerifier } from "./ledger.ts";
 import { OrgTopUpError, type OrgTopUps } from "./org-top-up.ts";
+import type { Checkout } from "./payment-checkout-port.ts";
 import type { PaymentEventContext, PaymentEvents } from "./payment-events.ts";
 import {
   DEFAULT_CHECKOUT_MAXIMUM_MINOR,

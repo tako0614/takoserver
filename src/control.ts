@@ -60,9 +60,10 @@ import {
   type UsageReceipt,
 } from "./org-billing.ts";
 import { type OrgLimitPolicy, OrgLimitPolicyError } from "./org-limit-policy.ts";
-import { OrgTopUpError, type TopUpReceipt } from "./org-top-up.ts";
+import { OrgTopUpError } from "./org-top-up.ts";
 import type { OrgUsageSummary } from "./org-usage-summary.ts";
 import { OrgWorkspaceUsageError, type OrgWorkspaceUsagePage } from "./org-workspace-usage.ts";
+import type { Checkout } from "./payment-checkout-port.ts";
 import {
   type FundingReconcileReport,
   PaymentEventError,
@@ -185,22 +186,7 @@ export interface NativeResidualReader {
   }): Promise<TakoformNativeAbsenceEvidence>;
 }
 
-/** Starting a payment. Everything about the payment processor stays behind it. */
-export interface Checkout {
-  begin(input: {
-    readonly organizationId: string;
-    readonly amountMinor: number;
-    readonly reference?: string;
-  }): Promise<{ readonly url: string }>;
-  /** Durable begin preserves original replays and checks current bounds only for new references. */
-  readonly referenceRequired?: true;
-  receipt?(input: {
-    readonly organizationId: string;
-    readonly reference: string;
-  }): Promise<TopUpReceipt | null>;
-  /** Current bounds for new payments, in minor units; original durable commands keep their amount. */
-  readonly bounds: { readonly minimumMinor: number; readonly maximumMinor: number };
-}
+export type { Checkout } from "./payment-checkout-port.ts";
 
 /** The owning runtime's canonical custody contract, composed after financial qualification. */
 export type CustodiedSubscriptionPayments = SubscriptionPayments;
