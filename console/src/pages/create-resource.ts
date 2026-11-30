@@ -1,18 +1,8 @@
 import { ApiError, type ResourceSummary } from "../api.ts";
 import { type Child, h, live } from "../dom.ts";
 import { guideLink } from "../first-run.ts";
-import {
-  acceptsChanges,
-  blankPaths,
-  pathLabel,
-  type ReferenceSlot,
-  type StarterSpec,
-  slotLabel,
-  starterSpec,
-  valueAt,
-  withValueAt,
-} from "../form-specs.ts";
-import { formLabel, KNOWN_FORM_GROUPS } from "../forms.ts";
+import { acceptsChanges } from "../form-specs.ts";
+import { formKind, formLabel, KNOWN_FORM_GROUPS } from "../forms.ts";
 import { tr } from "../i18n.ts";
 import { effect, resource, signal } from "../reactive.ts";
 import { findReferrers } from "../referrers.ts";
@@ -28,38 +18,15 @@ import { health } from "../resource-state.ts";
 import { linkProps, navigate, resourcePath, route } from "../router.ts";
 import { api, captureSelectedOrganizationScope } from "../state.ts";
 import { copyable, explain, type ModalOptions, openModal, setFieldError, toast } from "../ui.ts";
+import {
+  type CreatePreset,
+  createResourceSpecEditor,
+  type JsonSpecValidation,
+  jsonSpec,
+  validateJsonSpec,
+} from "./create-resource-spec.ts";
 
-type JsonSpecValidation =
-  | { readonly ok: true; readonly value: Record<string, unknown> }
-  | { readonly ok: false; readonly message: string };
-
-function validateJsonSpec(input: string): JsonSpecValidation {
-  let value: unknown;
-  try {
-    value = JSON.parse(input);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return {
-      ok: false,
-      message: tr(`JSONの構文が正しくありません：${detail}`, `Invalid JSON: ${detail}`),
-    };
-  }
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return {
-      ok: false,
-      message: tr(
-        "JSONオブジェクト（{ ... }）を入力してください。",
-        "Enter a JSON object ({ ... }).",
-      ),
-    };
-  }
-  return { ok: true, value: value as Record<string, unknown> };
-}
-
-function jsonSpec(text: string): Record<string, unknown> | null {
-  const checked = validateJsonSpec(text);
-  return checked.ok ? checked.value : null;
-}
+export type { CreatePreset } from "./create-resource-spec.ts";
 
 interface ResourceModal {
   close(): void;
@@ -548,144 +515,10 @@ function formChoice(organizationId: string, onChange: () => void): FormChoice {
   };
 }
 
-/** The Resources of one exact Form, first page only, or null when the Host did not answer. */
-function resourcesOfForm(
-  organizationId: string,
-  form: string,
-): Promise<{ readonly items: readonly ResourceSummary[]; readonly more: boolean } | null> {
-  return api.resources(organizationId, { form }).then(
-    ({ resources, cursor }) => ({ items: resources, more: cursor !== null }),
-    () => null,
-  );
-}
-
-/**
- * One choice per place the starter names another Resource. Choosing writes
- * that Resource's UID into the spec; the JSON stays the one thing that is
- * sent, so a person can still type any UID by hand.
- */
-function referencePicker(
-  organizationId: string,
-  slots: readonly ReferenceSlot[],
-  spec: HTMLTextAreaElement,
-  onWrite: (text: string) => void,
-  current: readonly string[] = [],
-): { readonly element: HTMLElement; sync(): void; setDisabled(disabled: boolean): void } {
-  let sending = false;
-  const selects = slots.map((slot, index) => {
-    const id = `create-resource-ref-${index}`;
-    // The UIDs this choice offers, so the JSON can be matched without reading the DOM back.
-    const offered: string[] = [];
-    const select = h(
-      "select",
-      { class: "select", id, name: `ref-${index}`, autocomplete: "off" },
-      h("option", { value: "" }, tr("読み込み中…", "Loading…")),
-    );
-    select.disabled = true;
-    void resourcesOfForm(organizationId, slot.form).then((answer) => {
-      const options: HTMLOptionElement[] = [
-        h(
-          "option",
-          { value: "" },
-          answer === null
-            ? tr("読み込めませんでした", "Couldn't load")
-            : answer.items.length === 0
-              ? tr("まだありません", "None yet")
-              : tr("リソースを選んでください", "Choose a Resource"),
-        ),
-        ...(answer?.items ?? []).map((item) =>
-          h(
-            "option",
-            { value: item.uid },
-            current.includes(item.uid)
-              ? tr(`${item.name}（現在のもの）`, `${item.name} (current)`)
-              : item.name,
-          ),
-        ),
-      ];
-      if (answer?.more)
-        options.push(
-          h(
-            "option",
-            { value: "", disabled: true },
-            tr("ほかはUIDを直接書いてください", "Others: write the UID"),
-          ),
-        );
-      offered.push(...(answer?.items ?? []).map((item) => item.uid));
-      select.replaceChildren(...options);
-      select.dataset.empty = String(answer === null || answer.items.length === 0);
-      select.disabled = sending || select.dataset.empty === "true";
-      sync();
-    });
-    select.addEventListener("change", () => {
-      const parsed = jsonSpec(spec.value);
-      if (!parsed || select.value === "") return;
-      const next = withValueAt(parsed, slot.path, select.value);
-      if (!next) return;
-      onWrite(JSON.stringify(next, null, 2));
-    });
-    return {
-      slot,
-      select,
-      offered,
-      element: h(
-        "div",
-        { class: "field" },
-        h(
-          "label",
-          { for: id },
-          h("span", { class: "mono" }, slotLabel(slot)),
-          ` — ${formLabel(slot.form)}`,
-        ),
-        select,
-      ),
-    };
-  });
-  // The choice follows the JSON: a UID typed by hand, or removed, shows here.
-  const sync = (): void => {
-    const parsed = jsonSpec(spec.value);
-    for (const { slot, select, offered } of selects) {
-      const current = parsed ? valueAt(parsed, slot.path) : undefined;
-      select.value = typeof current === "string" && offered.includes(current) ? current : "";
-    }
-  };
-  return {
-    element: h(
-      "div",
-      { class: "field", style: { gap: "10px" } },
-      h("span", { class: "field__label" }, tr("参照先", "References")),
-      ...selects.map(({ element }) => element),
-      h(
-        "small",
-        null,
-        tr(
-          "選ぶと、そのリソースのUIDが設定に入ります。一覧にないリソースは、UIDを設定に直接書けます。",
-          "Choosing one writes its UID into the spec. For a Resource not listed, write its UID there yourself.",
-        ),
-      ),
-    ),
-    sync,
-    setDisabled(disabled) {
-      sending = disabled;
-      for (const { select } of selects)
-        select.disabled = disabled || select.dataset.empty !== "false";
-    },
-  };
-}
-
-/** Create one Resource of an exact Form this Host supports. */
-/** What a create opens with when another page knows what to create. */
-export interface CreatePreset {
-  readonly form: string;
-  readonly spec: Record<string, unknown>;
-  readonly note?: string;
-  /** Resources the preset's source names now, marked as such in the picker. */
-  readonly current?: readonly string[];
-}
-
 /** The Host's rule for a Resource name. */
 const RESOURCE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
+/** Create one Resource of an exact Form this Host supports. */
 export function createResource(organizationId: string, preset?: CreatePreset): void {
   const isScopeCurrent = captureSelectedOrganizationScope(organizationId);
   if (!isScopeCurrent()) return;
@@ -695,12 +528,6 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
     id: "create-resource-name-error",
     hidden: true,
   });
-  const specError = h("div", {
-    class: "field__error",
-    id: "create-resource-spec-error",
-    hidden: true,
-  });
-  const specBaseDescribedBy = preset?.note ? ["create-resource-note"] : [];
   const validateNameInline = (requireNonEmpty = false): boolean => {
     const trimmed = name.value.trim();
     if (trimmed === "") {
@@ -731,11 +558,6 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
     setFieldError(name, nameError, null, ["create-resource-name-rule"]);
     return true;
   };
-  const validateSpecInline = (): JsonSpecValidation => {
-    const checked = validateJsonSpec(spec.value);
-    setFieldError(spec, specError, checked.ok ? null : checked.message, specBaseDescribedBy);
-    return checked;
-  };
   const name = h("input", {
     class: "input",
     id: "create-resource-name",
@@ -744,192 +566,10 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
     autocomplete: "off",
     "aria-describedby": "create-resource-name-rule",
   });
-  const spec = h("textarea", {
-    class: "textarea",
-    id: "create-resource-spec",
-    name: "spec",
-    autocomplete: "off",
-    spellcheck: "false",
-    ...(preset?.note ? { "aria-describedby": "create-resource-note" } : {}),
-  });
-  spec.value = "{}";
-  const specHint = h("small");
-  const artifactHint = h("small");
-  const references = h("div");
-  let picker: ReturnType<typeof referencePicker> | null = null;
-  // Read through a closure: choosing a Form sets the picker from a callback.
-  const syncReferences = (): void => picker?.sync();
-  // The starter for the chosen Form, and the exact text the spec held when the
-  // Console last wrote it. A spec the person has not touched follows the
-  // chosen Form; an edited one is never overwritten, only offered the starter.
-  let starter: StarterSpec | null = null;
-  let untouched = "{}";
-  // What a preset wrote: a whole spec of its own, not this Form's starter.
-  let presetText: string | null = null;
-  let chosen = "";
-  // The starter's own empty places that the spec still leaves empty.
-  const remainingBlanks = (parsed: Record<string, unknown> | null): (string | number)[][] =>
-    starter && parsed
-      ? blankPaths(starter.spec).filter((path) => valueAt(parsed, path) === "")
-      : [];
-  // Console-written text, sized so the whole starter shows without scrolling.
-  const write = (text: string): void => {
-    spec.value = text;
-    spec.rows = Math.min(12, text.split("\n").length + 1);
-    untouched = text;
-  };
-  const useStarter = (): void => {
-    if (!starter) return;
-    write(JSON.stringify(starter.spec, null, 2));
-    validateSpecInline();
-    showDetails();
-    picker?.sync();
-    describeStarter();
-  };
-  const describeStarter = (): void => {
-    if (!starter) {
-      specHint.replaceChildren();
-      artifactHint.replaceChildren();
-      return;
-    }
-    const label = formLabel(chosen);
-    const kind = formKind(chosen);
-    // A migration set is seeded with the step that also composes its Form.
-    const seedStep =
-      kind === "SQLiteMigrationSet"
-        ? guideLink(
-            "11-bind-a-sqlite-database",
-            tr("導入手順書（英語）の手順11", "step 11 of the install guide"),
-          )
-        : guideLink(
-            "6-seed-held-artifacts",
-            tr("導入手順書（英語）の手順6", "step 6 of the install guide"),
-          );
-    artifactHint.replaceChildren(
-      ...(kind === "QueueConsumer"
-        ? [
-            tr(
-              "キューが作成済みで、WorkerのDeploymentが、handlersに queue を含む版だけを配信するようになってから作成してください。それまではHostが拒否します（",
-              "Create it once its queue exists and the Worker's Deployment serves only versions whose handlers include queue; until then the Host refuses it (",
-            ),
-            guideLink(
-              "12-bind-kv-a-bucket-and-a-queue",
-              tr("導入手順書（英語）の手順12", "step 12 of the install guide"),
-            ),
-            tr("）。", ")."),
-          ]
-        : []),
-      ...("artifact" in starter.spec
-        ? [
-            h("span", { class: "mono" }, "url"),
-            tr(" と ", " and "),
-            h("span", { class: "mono" }, "sha256"),
-            tr(" は、", " are the "),
-            h("span", { class: "mono" }, "artifact"),
-            tr(" として ", " that "),
-            h("span", { class: "mono" }, "scripts/selfhost-artifact.ts seed"),
-            tr(" が出力する値（その後Hostを再起動します。", " prints (then restart the Host; "),
-            seedStep,
-            tr(
-              "）か、自分で公開HTTPSに置いたmanifestのURLとそのSHA-256です。manifestの形は上の公開仕様にあります。",
-              "), or the URL and SHA-256 of a manifest you publish over public HTTPS. The manifest's shape is in the published contract above.",
-            ),
-          ]
-        : []),
-    );
-    if (spec.value === presetText) {
-      specHint.replaceChildren(
-        remainingBlanks(jsonSpec(spec.value)).length > 0
-          ? tr("空の値を埋めてください。", "Fill in the empty values.")
-          : "",
-      );
-      return;
-    }
-    if (spec.value !== untouched) {
-      specHint.replaceChildren(
-        remainingBlanks(jsonSpec(spec.value)).length > 0
-          ? tr(
-              "入力した設定を使います。空の値を埋めてください。",
-              "Your spec is kept. Fill in the empty values.",
-            )
-          : tr("入力した設定を使います。", "Your spec is kept."),
-        " ",
-        h(
-          "button",
-          { class: "btn btn--sm", type: "button", onClick: useStarter },
-          tr(`${label}の最小の設定で置き換える`, `Replace with the smallest ${label} spec`),
-        ),
-      );
-      return;
-    }
-    specHint.replaceChildren(
-      Object.keys(starter.spec).length === 0
-        ? tr(
-            `${label}は空の設定 {} で作成できます。`,
-            `${label} is created with an empty spec, {}.`,
-          )
-        : remainingBlanks(jsonSpec(spec.value)).length > 0
-          ? tr(
-              `${label}が受け付ける最小の設定です。空の値を埋めてください。`,
-              `The smallest spec ${label} accepts. Fill in the empty values.`,
-            )
-          : tr(`${label}が受け付ける最小の設定です。`, `The smallest spec ${label} accepts.`),
-    );
-  };
-  // Called on every change to the Form control, including each support answer;
-  // only a different Form changes the starter.
-  const applyStarter = (): void => {
-    const selected = form.value();
-    if (selected === chosen) return;
-    chosen = selected;
-    const previous = starter;
-    starter = selected ? starterSpec(selected) : null;
-    if (spec.value === untouched) {
-      // A Resource already chosen for the same place and Form carries over.
-      const before = jsonSpec(spec.value);
-      let next: Record<string, unknown> = starter?.spec ?? {};
-      for (const slot of starter?.references ?? []) {
-        const carried = before ? valueAt(before, slot.path) : undefined;
-        const same = previous?.references.some(
-          (old) => old.form === slot.form && pathLabel(old.path) === pathLabel(slot.path),
-        );
-        if (same && typeof carried === "string" && carried !== "")
-          next = withValueAt(next, slot.path, carried) ?? next;
-      }
-      write(JSON.stringify(next, null, 2));
-    }
-    // A preset of this Form may leave out a place its starter names, such as
-    // a static-site version's code bundle; that place is not offered.
-    const slots = (starter?.references ?? []).filter(
-      (slot) =>
-        !preset || preset.form !== selected || valueAt(preset.spec, slot.path) !== undefined,
-    );
-    picker =
-      slots.length > 0
-        ? referencePicker(
-            organizationId,
-            slots,
-            spec,
-            (text) => {
-              // A chosen Resource is the Console's own writing, like the starter;
-              // a preset written so stays a preset.
-              const fromPreset = spec.value === presetText;
-              write(text);
-              if (fromPreset) presetText = text;
-              showDetails();
-              picker?.sync();
-              describeStarter();
-            },
-            preset?.current,
-          )
-        : null;
-    references.replaceChildren(picker?.element ?? "");
-    picker?.sync();
-    describeStarter();
-  };
+  const editor = createResourceSpecEditor(organizationId, preset, () => showDetails());
   const details = h("div");
   const showDetails = (): void => {
-    const parsed = jsonSpec(spec.value);
+    const parsed = editor.read();
     const body = parsed
       ? JSON.stringify({
           form: form.value(),
@@ -943,26 +583,16 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
     );
   };
   const form = formChoice(organizationId, () => {
-    applyStarter();
+    editor.selectForm(form.value());
     showDetails();
   });
   name.addEventListener("input", () => {
     validateNameInline(false);
     showDetails();
   });
-  spec.addEventListener("input", () => {
-    validateSpecInline();
-    showDetails();
-    picker?.sync();
-    describeStarter();
-  });
   if (preset) {
     form.choose(preset.form);
-    // The preset is the Console's own writing, like a starter.
-    write(JSON.stringify(preset.spec, null, 2));
-    presetText = spec.value;
-    syncReferences();
-    describeStarter();
+    editor.applyPreset();
   }
   showDetails();
   let intent: ResourceIntent | null = null;
@@ -1001,16 +631,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
           h("span", { class: "field__label" }, tr("スペース", "Space")),
           h("span", { class: "field__value" }, organizationId),
         ),
-        references,
-        h(
-          "div",
-          { class: "field" },
-          h("label", { for: "create-resource-spec" }, tr("設定 (JSON)", "Spec (JSON)")),
-          spec,
-          specError,
-          specHint,
-          artifactHint,
-        ),
+        ...editor.elements,
         requestDisclosure(details),
         refusal.element,
       ),
@@ -1020,7 +641,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
         if (!intent) {
           const selectedForm = form.value();
           const selectedName = name.value.trim();
-          const specCheck = validateSpecInline();
+          const specCheck = editor.validate();
           const parsed = specCheck.ok ? specCheck.value : null;
           if (!selectedForm || !selectedName || !parsed) {
             if (!selectedForm) {
@@ -1036,7 +657,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
             if (!selectedName) validateNameInline(true);
             if (!selectedForm) form.focus();
             else if (!selectedName) name.focus?.();
-            else if (!parsed) spec.focus?.();
+            else if (!parsed) editor.focus();
             toast(
               tr(
                 "Formを選び、名前とJSONオブジェクトを入力してください",
@@ -1058,22 +679,10 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
             );
             return;
           }
-          // A starter's empty values are the ones the Host would refuse; say which.
-          const blanks = remainingBlanks(parsed);
-          if (blanks.length > 0) {
-            const blankMessage = tr(
-              `まだ空の値があります：${blanks.map(pathLabel).join("、")}`,
-              `Still empty: ${blanks.map(pathLabel).join(", ")}`,
-            );
-            setFieldError(spec, specError, blankMessage, specBaseDescribedBy);
-            spec.focus?.();
-            toast(blankMessage, "bad");
-            return;
-          }
+          if (!editor.validateRequiredValues(parsed)) return;
           form.setDisabled(true);
           name.disabled = true;
-          spec.disabled = true;
-          picker?.setDisabled(true);
+          editor.setDisabled(true);
           showDetails();
           try {
             const supported = await api.formSupport(organizationId, selectedForm);
@@ -1085,8 +694,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
               );
               form.setDisabled(false);
               name.disabled = false;
-              spec.disabled = false;
-              picker?.setDisabled(false);
+              editor.setDisabled(false);
               form.setError(unsupportedMessage);
               form.focus();
               toast(unsupportedMessage, "bad");
@@ -1113,8 +721,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
             if (!modal.isCurrent()) return;
             form.setDisabled(false);
             name.disabled = false;
-            spec.disabled = false;
-            picker?.setDisabled(false);
+            editor.setDisabled(false);
             refusal.show(error, "unsent");
             return;
           }
@@ -1127,8 +734,7 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
             key = `console-create-${crypto.randomUUID()}`;
             form.setDisabled(false);
             name.disabled = false;
-            spec.disabled = false;
-            picker?.setDisabled(false);
+            editor.setDisabled(false);
             showDetails();
             refusal.show(error, "editable");
           } else refusal.show(error, "fixed");
@@ -1271,11 +877,6 @@ export function updateResource(
     },
     isScopeCurrent,
   );
-}
-
-/** The kind of an exact Form URL, such as "WorkerDeployment". */
-function formKind(formUrl: string): string {
-  return /\/forms\/([^/]+)\//u.exec(formUrl)?.[1] ?? "";
 }
 
 /** What deleting a Resource of this Form takes with it, said before it is confirmed. */

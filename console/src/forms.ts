@@ -67,3 +67,8 @@ export function formName(form: string): string {
     ? `${kind} ${version}`
     : `${where} · ${kind} ${version}`;
 }
+
+/** The kind of an exact Form URL, such as "WorkerDeployment". */
+export function formKind(formUrl: string): string {
+  return /\/forms\/([^/]+)\//u.exec(formUrl)?.[1] ?? "";
+}
