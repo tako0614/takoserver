@@ -6,8 +6,8 @@ import {
   auth103RpRegistrationRecord,
 } from "../../src/auth103-native-source-contract.ts";
 import { canonicalJson } from "../../src/json.ts";
+import { readAuth103OriginalCustodyDirectory } from "./auth103-original-custody.ts";
 import { type DeployPhase, preflightError, verificationError } from "./errors.ts";
-import { readAuth103OriginalCustodyDirectory } from "./schema-auth103-native-source.ts";
 
 const INDEX = "auth103-historical-publication.json";
 const PROOF = "auth103-historical-publication";
