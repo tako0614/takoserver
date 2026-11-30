@@ -625,7 +625,10 @@ export function createTakoformRoutes(options: CreateTakoformRoutesOptions): Tako
     const operation = operationPattern.exec(url.pathname);
     if (operation) {
       const id = safeSegment(operation[1]);
-      const deferred = await deferredOperations?.handle(context, id, operation[2] === "/cancel");
+      const deferred =
+        operation[2] === "/cancel"
+          ? await deferredOperations?.cancel(context, id)
+          : await deferredOperations?.poll(context, id);
       if (deferred) return deferred;
       const record = await store.readOperation(context.tenantId, id);
       if (!record) return failure("operation_not_found", 404);

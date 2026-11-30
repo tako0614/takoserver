@@ -581,8 +581,20 @@ describe("durable deferred Takoform operations", () => {
     });
     const opened = harness.open();
     const first = await acceptCreate(opened.host, "cancel-before", "cancel-before-0001");
+    const firstPath = `${lane}/operations/${first}`;
+    for (const [path, method] of [
+      [firstPath, "POST"],
+      [`${firstPath}/cancel`, "GET"],
+    ] as const) {
+      const wrongMethod = await opened.host.handle(request(path, "primary", { method }));
+      expect(wrongMethod?.status).toBe(400);
+      expect(await wrongMethod?.json()).toMatchObject({ error: { code: "invalid_argument" } });
+      const hidden = await opened.host.handle(request(path, "alternate", { method }));
+      expect(hidden?.status).toBe(404);
+      expect(await hidden?.json()).toMatchObject({ error: { code: "operation_not_found" } });
+    }
     const cancelled = await opened.host.handle(
-      request(`${lane}/operations/${first}/cancel`, "primary", {
+      request(`${firstPath}/cancel`, "primary", {
         method: "POST",
         headers: { "idempotency-key": "cancel-operation-0001" },
       }),
@@ -595,7 +607,7 @@ describe("durable deferred Takoform operations", () => {
       error: { code: "operation_cancelled", retryable: false },
     });
     const cancelledAgain = await opened.host.handle(
-      request(`${lane}/operations/${first}/cancel`, "primary", {
+      request(`${firstPath}/cancel`, "primary", {
         method: "POST",
         headers: { "idempotency-key": "cancel-operation-0002" },
       }),

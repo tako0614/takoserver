@@ -73,7 +73,8 @@ export interface DeferredOperations {
     path: ResourcePath,
     operation: "apply" | "import" | "delete",
   ): Promise<Response | null>;
-  handle(context: EngineContext, id: string, cancel: boolean): Promise<Response | null>;
+  poll(context: EngineContext, id: string): Promise<Response | null>;
+  cancel(context: EngineContext, id: string): Promise<Response | null>;
   drainProviderRepairs(limit?: number): Promise<{
     readonly candidates: number;
     readonly acquired: number;
@@ -334,48 +335,9 @@ export function createDeferredOperations(input: {
         : acceptedResponse(record.id, retryAfterSeconds);
     },
 
-    async handle(context, id, cancel) {
-      const existing = await input.store.readDeferredOperation(
-        context.tenantId,
-        context.principalId,
-        id,
-      );
-      if (!existing) {
-        if (await input.store.deferredOperationExists(id)) {
-          throw new TakoformHostError("operation_not_found", 404);
-        }
-        return null;
-      }
-      if (cancel) {
-        if (context.request.method !== "POST") throw new TakoformHostError();
-        idempotencyKey(context.request);
-        if (isTerminal(existing)) return terminalResponse(existing);
-        const terminalJson = failureTerminal(
-          existing.id,
-          "operation_cancelled",
-          "operation was cancelled before completion",
-        );
-        const outcome = await input.store.cancelDeferredOperation({
-          tenantId: context.tenantId,
-          principalId: context.principalId,
-          id,
-          terminalJson,
-        });
-        if (outcome === "cancelled") {
-          await input.store.releaseResourceClaims(existing.id);
-          return jsonResponse(terminalJson);
-        }
-        if (outcome === "settled") {
-          const settled = await input.store.readDeferredOperation(
-            context.tenantId,
-            context.principalId,
-            id,
-          );
-          return settled ? terminalResponse(settled) : null;
-        }
-        if (outcome === "not_found") return null;
-        throw new TakoformHostError("operation_cancelled", 409);
-      }
+    async poll(context, id) {
+      const existing = await readVisibleOperation(context, id);
+      if (!existing) return null;
       if (context.request.method !== "GET") throw new TakoformHostError();
       if (isTerminal(existing)) return terminalResponse(existing);
 
@@ -404,6 +366,39 @@ export function createDeferredOperations(input: {
       return isTerminal(settled)
         ? terminalResponse(settled)
         : pendingResponse(settled.id, retryAfterSeconds);
+    },
+
+    async cancel(context, id) {
+      const existing = await readVisibleOperation(context, id);
+      if (!existing) return null;
+      if (context.request.method !== "POST") throw new TakoformHostError();
+      idempotencyKey(context.request);
+      if (isTerminal(existing)) return terminalResponse(existing);
+      const terminalJson = failureTerminal(
+        existing.id,
+        "operation_cancelled",
+        "operation was cancelled before completion",
+      );
+      const outcome = await input.store.cancelDeferredOperation({
+        tenantId: context.tenantId,
+        principalId: context.principalId,
+        id,
+        terminalJson,
+      });
+      if (outcome === "cancelled") {
+        await input.store.releaseResourceClaims(existing.id);
+        return jsonResponse(terminalJson);
+      }
+      if (outcome === "settled") {
+        const settled = await input.store.readDeferredOperation(
+          context.tenantId,
+          context.principalId,
+          id,
+        );
+        return settled ? terminalResponse(settled) : null;
+      }
+      if (outcome === "not_found") return null;
+      throw new TakoformHostError("operation_cancelled", 409);
     },
 
     async drainProviderRepairs(limit = 64) {
@@ -435,6 +430,22 @@ export function createDeferredOperations(input: {
       return { candidates: candidates.length, acquired, settled, pending };
     },
   };
+
+  async function readVisibleOperation(
+    context: EngineContext,
+    id: string,
+  ): Promise<DeferredOperationRecord | null> {
+    const existing = await input.store.readDeferredOperation(
+      context.tenantId,
+      context.principalId,
+      id,
+    );
+    // A foreign deferred operation must never fall through to the legacy lookup.
+    if (!existing && (await input.store.deferredOperationExists(id))) {
+      throw new TakoformHostError("operation_not_found", 404);
+    }
+    return existing;
+  }
 
   async function executeAccepted(
     record: DeferredOperationRecord,
