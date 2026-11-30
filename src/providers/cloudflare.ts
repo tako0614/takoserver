@@ -64,6 +64,7 @@ import type {
   CloudflareWorkerBackend,
   CloudflareWorkerBackendFactoryContext,
   CloudflareWorkerBackendOptions,
+  CloudflareZone,
 } from "./cloudflare-worker-backend.ts";
 import { MigrationSqlCapacityError, prepareMigrationSql } from "./sqlite-migration-policy.ts";
 
@@ -81,6 +82,7 @@ export type {
   CloudflareWorkerBackendFactoryContext,
   CloudflareWorkerBackendOptions,
   CloudflareWorkersForPlatformsBackendFactoryOptions,
+  CloudflareZone,
   TakoformBundleManifest,
 } from "./cloudflare-worker-backend.ts";
 
@@ -178,44 +180,6 @@ type CloudflareSqliteMigrationApplyInput = Parameters<
 /** Cloudflare's code for "that hostname already resolves to something else". */
 const DNS_RECORDS_PRESENT = 100_117;
 const QUEUE_REFERENCED_BY_WORKER_BINDING = 11_005;
-
-/**
- * A DNS zone this deployment may attach customer Workers to.
- *
- * `suffix` is what a hostname must end with to belong to the zone. A platform
- * zone (`apps.takoserver.com`) is how a tenant gets a free address; a customer
- * zone is one the operator has added after the customer proved they control
- * it. A hostname matching no configured zone is refused — that refusal is the
- * ownership boundary, and it is why a tenant cannot claim somebody else's
- * domain by declaring it.
- */
-export interface CloudflareZone {
-  readonly suffix: string;
-  readonly zoneId: string;
-  /** Restricts the zone to one tenant. Absent means any tenant may use it. */
-  readonly tenantRef?: string;
-  /**
-   * Labels the platform keeps for itself. A shared zone hands out first-level
-   * names to whoever asks first, so the names the operator needs — and the ones
-   * a visitor would read as official — must not be claimable.
-   */
-  readonly reservedLabels?: readonly string[];
-  /**
-   * Requires the hostname to sit exactly one label below the suffix. Universal
-   * TLS certificates cover one level only, so a deeper name resolves and then
-   * fails to negotiate — an address that looks issued and does not work.
-   */
-  readonly singleLabel?: boolean;
-  /**
-   * Whether the zone's own name may be served.
-   *
-   * A customer who brought their own domain needs their apex — `example.com`
-   * with nothing in front of it is the address they actually want. A shared
-   * platform zone must never offer its apex, because that name *is* the
-   * platform, so this defaults to refusing it and is turned on per zone.
-   */
-  readonly apex?: boolean;
-}
 
 export interface CloudflareProviderOptions {
   readonly id?: string;

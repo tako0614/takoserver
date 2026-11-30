@@ -25,8 +25,10 @@ import {
   validateContainerSensitiveNames as validateLegacySensitiveNames,
   validateContainerPrivateInputs as validateValues,
 } from "./container-secret-codec.ts";
-import type { createDockerContainerCoreOwner } from "./docker-container-core-owner.ts";
-import type { DockerContainerCreateRecord } from "./docker-container-create-custody.ts";
+import type {
+  DockerContainerCreateOwnerPort,
+  DockerContainerCreateRecord,
+} from "./docker-container-create-custody.ts";
 
 type Hooks = NonNullable<V2Form["privateInputs"]>;
 type CreateInput = Parameters<NonNullable<Hooks["prepareCreate"]>>[0];
@@ -178,7 +180,10 @@ export function createDockerContainerConfiguredInputs(options: {
     readonly backendId: string;
   };
   readonly keyring: ContainerSecretKeyring;
-  readonly owner: ReturnType<typeof createDockerContainerCoreOwner>;
+  readonly owner: {
+    readonly acceptance: { assertSql(sql: Sql): void };
+    readonly owner: Pick<DockerContainerCreateOwnerPort, "withAuthority">;
+  };
   readonly maxSecretBytes: number;
 }): DockerContainerConfiguredInputs {
   const originalOwner = options.owner;
