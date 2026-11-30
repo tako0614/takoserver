@@ -580,6 +580,115 @@ describe("Console Wave 2 UI/UX improvements", () => {
     updateCancel?.click();
   });
 
+  test("createResource preserves preset references and edited JSON across Form changes", async () => {
+    const { body, doc } = installFakeDom("/resources");
+    const state = await import("../console/src/state.ts");
+    const { consoleLocale } = await import("../console/src/i18n.ts");
+    const { createResource } = await import("../console/src/pages/create-resource.ts");
+    const { WORKER_VERSION, WORKER_ENDPOINT } = await import("../console/src/form-specs.ts");
+    const formRoot = "https://edge.forms.takoform.com/forms";
+    const moduleWorker = `${formRoot}/ModuleWorker/0.3.0/`;
+    const cron = `${formRoot}/WorkerCronTrigger/0.3.0/`;
+    consoleLocale.set("en");
+    state.setApiOrigin("https://api.example.test");
+    state.adoptSession("shared-auth");
+    state.organizations.set([
+      { id: "org-1", name: "Alpha", ownerPrincipalId: "pri-1", createdAt: "2026-01-01T00:00:00Z" },
+    ]);
+    state.selectOrganization("org-1");
+
+    let writes = 0;
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input));
+        if (init?.method === "POST") writes += 1;
+        const form = url.searchParams.get("form");
+        if (url.pathname.endsWith("/support"))
+          return Response.json({ form, supported: true, operations: ["create"] });
+        if (url.pathname.endsWith("/resources") && form === moduleWorker)
+          return Response.json({
+            items: ["preset-worker", "selected-worker"].map((uid) => ({
+              uid,
+              form,
+              space: "org-1",
+              name: uid,
+              generation: 1,
+              observedGeneration: 1,
+              observedAt: null,
+              phase: "idle",
+              spec: {},
+              observed: {},
+              output: {},
+              lastOperation: "op-1",
+            })),
+            nextCursor: null,
+          });
+        return Response.json({ error: { code: "not_found" } }, { status: 404 });
+      },
+      { preconnect: globalThis.fetch.preconnect },
+    );
+
+    createResource("org-1", {
+      form: WORKER_VERSION,
+      spec: { worker: { resourceUid: "preset-worker" }, handlers: ["fetch"] },
+      current: ["preset-worker"],
+    });
+    await flush();
+    const byId = (id: string) => {
+      const element = body.all().find((node) => node.id === id);
+      if (!element) throw new Error(`Missing ${id}`);
+      return element;
+    };
+    const spec = byId("create-resource-spec");
+    const form = byId("create-resource-form");
+    const worker = byId("create-resource-ref-0");
+    expect(worker.value).toBe("preset-worker");
+    expect(worker.textContent).toContain("preset-worker (current)");
+    expect(body.all().some((node) => node.id === "create-resource-ref-1")).toBe(false);
+    worker.value = "selected-worker";
+    worker.dispatch("change");
+
+    form.value = WORKER_ENDPOINT;
+    form.dispatch("change");
+    await flush();
+    expect(JSON.parse(spec.value)).toEqual({ worker: { resourceUid: "selected-worker" } });
+    expect(byId("create-resource-ref-0").value).toBe("selected-worker");
+
+    spec.value = '{"draft":true}';
+    spec.dispatch("input");
+    form.value = cron;
+    form.dispatch("change");
+    await flush();
+    expect(spec.value).toBe('{"draft":true}');
+    expect(
+      JSON.parse(body.all().find((node) => node.tag === "pre")?.textContent ?? "null"),
+    ).toEqual({
+      form: cron,
+      space: "org-1",
+      name: "",
+      spec: { draft: true },
+    });
+    body
+      .all()
+      .find((node) => node.tag === "button" && node.textContent.startsWith("Replace with"))
+      ?.click();
+    expect(JSON.parse(spec.value)).toEqual({ worker: { resourceUid: "" }, cron: "" });
+    byId("create-resource-name").value = "worker-schedule";
+    body
+      .all()
+      .find((node) => node.tag === "button" && node.textContent === "Create")
+      ?.click();
+    await flush();
+    expect(byId("create-resource-spec-error").textContent).toContain("Still empty:");
+    expect(doc.activeElement).toBe(spec);
+    expect(writes).toBe(0);
+    body
+      .all()
+      .find((node) => node.tag === "button" && node.textContent === "Cancel")
+      ?.click();
+    await flush();
+  });
+
   test("bindSearchShortcut survives temporary disconnect while active and detaches once inactive", async () => {
     const { doc, body, windowKeydownCount } = installFakeDom("/resources");
     const { bindSearchShortcut } = await import("../console/src/ui.ts");
