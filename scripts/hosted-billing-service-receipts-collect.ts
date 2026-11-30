@@ -24,11 +24,11 @@ import { loadTarget } from "./deploy/target.ts";
 import {
   assertBusinessSourceHead,
   assertStagingTarget,
-  parseBusinessInput,
   privateEvidenceParent,
   readCompleteBusinessJournalBinding,
   readPrivateFile,
 } from "./hosted-billing-business-e2e.ts";
+import { parseBusinessInput } from "./hosted-billing-business-input.ts";
 import { parseInvoiceSnapshot } from "./hosted-billing-service-receipts.ts";
 
 const EVENT = /^evt_[A-Za-z0-9_]{1,240}$/u;

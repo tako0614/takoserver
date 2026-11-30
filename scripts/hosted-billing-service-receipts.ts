@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../src/json.ts";
-import type { BusinessInput } from "./hosted-billing-business-e2e.ts";
+import type { BusinessInput } from "./hosted-billing-business-input.ts";
 
 type RecordValue = Record<string, unknown>;
 
