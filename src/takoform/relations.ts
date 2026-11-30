@@ -2,15 +2,54 @@ import { canonicalDigest, canonicalJson } from "../json.ts";
 import type { JsonObject, JsonValue } from "../ports.ts";
 import { type BindingRegistry, bindingKey } from "./bindings.ts";
 import type { FormRegistry } from "./forms.ts";
-import type { ResourceAddress, TakoformStore } from "./store.ts";
 import type {
   InstalledTakoformForm,
   TakoformBindingRef,
   TakoformCondition,
   TakoformInterfaceRef,
+  TakoformStoredResource,
   TakoformV1Alpha3FormRef,
 } from "./types.ts";
 import { crossResourcePrecondition, TakoformHostError } from "./types.ts";
+
+/** The relation reader owns only the store operations used to check live pins. */
+interface RelationResourceAddress {
+  readonly tenantId: string;
+  readonly space: string;
+  readonly apiVersion: string;
+  readonly kind: string;
+  readonly name: string;
+}
+
+interface RelationClaimHolder {
+  readonly tenantId: string;
+  readonly holderSpace: string;
+  readonly holderApiVersion: string;
+  readonly holderKind: string;
+  readonly holderName: string;
+  readonly holderUid: string;
+}
+
+interface RelationStoreRead {
+  readResource(address: RelationResourceAddress): Promise<TakoformStoredResource | null>;
+  readRelations(address: RelationResourceAddress): Promise<readonly TakoformStoredRelation[]>;
+  resourcesByRelation(input: {
+    readonly tenantId: string;
+    readonly space: string;
+    readonly sourceApiVersion: string;
+    readonly sourceKind: string;
+    readonly relation: string;
+    readonly targetUid: string;
+    readonly limit: number;
+  }): Promise<
+    readonly {
+      readonly resource: TakoformStoredResource;
+      readonly relations: readonly TakoformStoredRelation[];
+    }[]
+  >;
+  committedResourceClaimHolder(key: string): Promise<RelationClaimHolder | null>;
+  resourceClaimHolder(key: string): Promise<RelationClaimHolder | null>;
+}
 
 /** One exact cross-resource reference stored beside the declaring Resource. */
 export interface TakoformStoredRelation {
@@ -144,13 +183,13 @@ export async function resolveRelations(input: {
   readonly spec: JsonObject;
   readonly forms: FormRegistry;
   readonly bindings: BindingRegistry;
-  readonly store: Pick<TakoformStore, "readResource">;
+  readonly store: Pick<RelationStoreRead, "readResource">;
 }): Promise<readonly TakoformStoredRelation[]> {
   const declarations = deriveRelations(input.form.desiredSchema);
   const instances = declarations.flatMap((relation) => relationInstances(relation, input.spec));
   const result: TakoformStoredRelation[] = [];
   for (const instance of instances) {
-    const address: ResourceAddress = {
+    const address: RelationResourceAddress = {
       tenantId: input.tenantId,
       space: input.space,
       apiVersion: instance.targetApiVersion,
@@ -341,7 +380,7 @@ export async function validateDeclaredConstraints(input: {
   /** Review checks relation- and live-state-dependent mechanisms without reserving their claims. */
   readonly reviewPhaseOnly?: boolean;
   readonly store: Pick<
-    TakoformStore,
+    RelationStoreRead,
     | "committedResourceClaimHolder"
     | "resourcesByRelation"
     | "readResource"
@@ -507,11 +546,11 @@ async function livePinnedTarget(
   input: {
     readonly tenantId: string;
     readonly space: string;
-    readonly store: Pick<TakoformStore, "readResource">;
+    readonly store: Pick<RelationStoreRead, "readResource">;
   },
   kind: string,
   relation: TakoformStoredRelation,
-): Promise<NonNullable<Awaited<ReturnType<TakoformStore["readResource"]>>>> {
+): Promise<NonNullable<Awaited<ReturnType<RelationStoreRead["readResource"]>>>> {
   const current = await input.store.readResource({
     tenantId: input.tenantId,
     space: input.space,
@@ -536,7 +575,7 @@ async function validateAcyclicConstraint(
     readonly resourceName: string;
     readonly form: InstalledTakoformForm;
     readonly relations: readonly TakoformStoredRelation[];
-    readonly store: Pick<TakoformStore, "readResource" | "readRelations">;
+    readonly store: Pick<RelationStoreRead, "readResource" | "readRelations">;
   },
   reference: string,
 ): Promise<void> {
@@ -579,7 +618,7 @@ async function validateSameResolvedTargetConstraint(
     readonly space: string;
     readonly forms: FormRegistry;
     readonly relations: readonly TakoformStoredRelation[];
-    readonly store: Pick<TakoformStore, "readResource" | "readRelations">;
+    readonly store: Pick<RelationStoreRead, "readResource" | "readRelations">;
   },
   constraint: Extract<
     NonNullable<InstalledTakoformForm["constraints"]>[number],
@@ -755,7 +794,7 @@ export async function relationDrift(input: {
   readonly tenantId: string;
   readonly space: string;
   readonly relations: readonly TakoformStoredRelation[];
-  readonly store: Pick<TakoformStore, "readResource">;
+  readonly store: Pick<RelationStoreRead, "readResource">;
 }): Promise<TakoformCondition | null> {
   for (const relation of input.relations) {
     const current = await input.store.readResource({
