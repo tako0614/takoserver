@@ -813,6 +813,10 @@ interface CurrentServingInput {
   readonly sourceOperationId: string;
   readonly expectedIdentity: V2WorkerCurrentServingIdentity;
 }
+type PublicationResolutionInput = {
+  execution: V2Execution;
+  incumbentSourceOperationId?: string;
+};
 
 /** No separate desired-state ledger: every read starts from the accepted v2 Operation. */
 type PublicationStateOptions = {
@@ -823,22 +827,22 @@ type PublicationStateOptions = {
   assetCustody?: Pick<StaticAssetBundleCustody, "readHeldVerified"> &
     Partial<Pick<StaticAssetBundleCustody, "openHeldUnverified">>;
 };
+type PublicationProfile = "retained" | "forward" | "forward-container";
+
 export function createV2WorkerPublicationState(options: PublicationStateOptions) {
-  return createPublicationState(options, false, false);
+  return createPublicationState(options, "retained");
 }
 /** Trusted source-owned forward composition; no tenant-selected profile. */
 export function createV2ForwardWorkerPublicationState(options: PublicationStateOptions) {
-  return createPublicationState(options, true, false);
+  return createPublicationState(options, "forward");
 }
 /** Private Hosted source selection for read-only Forward Container graph data. */
 export function createV2ForwardContainerWorkerPublicationState(options: PublicationStateOptions) {
-  return createPublicationState(options, true, true);
+  return createPublicationState(options, "forward-container");
 }
-function createPublicationState(
-  options: PublicationStateOptions,
-  forwardFamily: boolean,
-  forwardContainerBindings: boolean,
-) {
+function createPublicationState(options: PublicationStateOptions, profile: PublicationProfile) {
+  const forwardFamily = profile !== "retained";
+  const forwardContainerBindings = profile === "forward-container";
   const { sql } = options;
   const now = options.now ?? (() => new Date());
   const publicationForms = (forward: boolean): readonly string[] =>
@@ -2857,6 +2861,28 @@ function createPublicationState(
     };
   }
 
+  const resolveVersion = (input: { execution: V2Execution }) => resolveVersionHeld(input);
+  const resolveForwardVersion = (input: { execution: V2Execution }) =>
+    resolveVersionHeld(input, true);
+  const resolve = (input: PublicationResolutionInput) =>
+    resolvePublication({
+      execution: input.execution,
+      ...(forwardFamily && isForwardFamilyWorkerDeploymentForm(input.execution.form)
+        ? { forward: true as const }
+        : {}),
+      ...(input.incumbentSourceOperationId === undefined
+        ? {}
+        : { incumbentSourceOperationId: input.incumbentSourceOperationId }),
+    });
+  const resolveForward = (input: PublicationResolutionInput) =>
+    resolvePublication({
+      execution: input.execution,
+      ...(input.incumbentSourceOperationId === undefined
+        ? {}
+        : { incumbentSourceOperationId: input.incumbentSourceOperationId }),
+      forward: true,
+    });
+
   return {
     async resolveForwardFamilyProfile(input: { readonly execution: V2Execution }) {
       const initial = await captureForwardFamily(input.execution);
@@ -3081,8 +3107,8 @@ function createPublicationState(
           ),
       };
     },
-    resolveVersion: (input: { execution: V2Execution }) => resolveVersionHeld(input),
-    resolveForwardVersion: (input: { execution: V2Execution }) => resolveVersionHeld(input, true),
+    resolveVersion,
+    resolveForwardVersion,
     /** Strict current-serving proof: refuses while any Worker publication is pending. */
     async resolveCurrentServing(
       input: CurrentServingInput,
@@ -3106,23 +3132,17 @@ function createPublicationState(
           : { neverServedOperation: input.neverServedOperation },
       );
     },
-    resolve: (input: { execution: V2Execution; incumbentSourceOperationId?: string }) =>
-      resolvePublication({
-        execution: input.execution,
-        ...(forwardFamily && isForwardFamilyWorkerDeploymentForm(input.execution.form)
-          ? { forward: true as const }
-          : {}),
-        ...(input.incumbentSourceOperationId === undefined
-          ? {}
-          : { incumbentSourceOperationId: input.incumbentSourceOperationId }),
-      }),
-    resolveForward: (input: { execution: V2Execution; incumbentSourceOperationId?: string }) =>
-      resolvePublication({
-        execution: input.execution,
-        ...(input.incumbentSourceOperationId === undefined
-          ? {}
-          : { incumbentSourceOperationId: input.incumbentSourceOperationId }),
-        forward: true,
-      }),
+    resolve,
+    resolveForward,
+    resolveForDeploymentForm(formUrl: string) {
+      if (formUrl === WORKER_DEPLOYMENT_FORM_URL) return resolve;
+      if (isForwardFamilyWorkerDeploymentForm(formUrl)) return resolveForward;
+      throw new TypeError("unsupported Worker Deployment publication Form");
+    },
+    resolveForVersionForm(formUrl: string) {
+      if (formUrl === WORKER_VERSION_FORM_URL) return resolveVersion;
+      if (isForwardFamilyWorkerVersionForm(formUrl)) return resolveForwardVersion;
+      throw new TypeError("unsupported Worker Version publication Form");
+    },
   };
 }

@@ -439,6 +439,7 @@ type FamilyDeploymentOptions =
           execution: V2Execution;
           incumbentSourceOperationId?: string;
         }): Promise<V2WorkerPublicationResolution>;
+        resolveForDeploymentForm?: (formUrl: string) => PublicationState["resolve"];
       };
     });
 
@@ -464,16 +465,18 @@ function familyDeploymentForm(
     | typeof CONTAINER_CONSUMER_WORKER_DEPLOYMENT_FORM_URL,
 ): V2Form {
   if (!options.targetKey) throw new TypeError("targetKey is required");
-  if ("publicationState" in options)
+  if ("publicationState" in options) {
+    const resolve =
+      options.publicationState.resolveForDeploymentForm?.(formUrl) ??
+      options.publicationState.resolveForward.bind(options.publicationState);
     return deploymentForm(
       {
         ...options,
-        publicationState: {
-          resolve: options.publicationState.resolveForward.bind(options.publicationState),
-        },
+        publicationState: { resolve },
       },
       formUrl,
     );
+  }
   const consumer = formUrl === CONTAINER_CONSUMER_WORKER_DEPLOYMENT_FORM_URL;
   const unavailable = async (execution: V2Execution): Promise<V2BackendResult> => ({
     kind: "unknown",
