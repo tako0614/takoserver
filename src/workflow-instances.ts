@@ -265,6 +265,90 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
     return rows.length === 1;
   };
 
+  const writeCreateAttemptBatch = (
+    normalizedScope: WorkflowScope,
+    instanceId: string,
+    executionId: string,
+    paramsJson: string | null,
+    timestamp: number,
+    deadline: number,
+    retention: number,
+  ): ReturnType<Sql["batch"]> => {
+    return options.sql.batch([
+      {
+        sql: `DELETE FROM tf_workflow_steps
+                      WHERE EXISTS (
+                        SELECT 1 FROM tf_workflow_instances AS instance
+                        WHERE instance.execution_id = tf_workflow_steps.execution_id
+                          AND instance.created_at = tf_workflow_steps.execution_created_at
+                          AND instance.tenant_id = ? AND instance.workflow_resource_uid = ?
+                          AND instance.instance_id = ? AND instance.retention_until <= ?
+                      )`,
+        params: [
+          normalizedScope.tenantId,
+          normalizedScope.workflowResourceUid,
+          instanceId,
+          timestamp,
+        ],
+      },
+      {
+        sql: `DELETE FROM tf_workflow_events
+                      WHERE execution_id IN (
+                        SELECT execution_id
+                        FROM tf_workflow_instances
+                        WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
+                          AND retention_until <= ?
+                      )`,
+        params: [
+          normalizedScope.tenantId,
+          normalizedScope.workflowResourceUid,
+          instanceId,
+          timestamp,
+        ],
+      },
+      {
+        sql: `DELETE FROM tf_workflow_instances
+                      WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
+                        AND retention_until <= ?`,
+        params: [
+          normalizedScope.tenantId,
+          normalizedScope.workflowResourceUid,
+          instanceId,
+          timestamp,
+        ],
+      },
+      {
+        sql: `INSERT INTO tf_workflow_instances
+                        (tenant_id, workflow_resource_uid, instance_id, execution_id,
+                         params_json, status, output_json, error_json,
+                         created_at, updated_at, deadline_at, retention_until, revision)
+                      SELECT ?, ?, ?, ?, ?, 'queued', NULL, NULL, ?, ?, ?, ?, 1
+                      WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM tf_workflow_instances
+                        WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
+                      ) AND ${readySql("?", "?")}`,
+        params: [
+          normalizedScope.tenantId,
+          normalizedScope.workflowResourceUid,
+          instanceId,
+          executionId,
+          paramsJson,
+          timestamp,
+          timestamp,
+          deadline,
+          retention,
+          normalizedScope.tenantId,
+          normalizedScope.workflowResourceUid,
+          instanceId,
+          ...(options.workflowResourceDeletion || options.v2ResourceAuthority
+            ? [normalizedScope.tenantId, normalizedScope.workflowResourceUid]
+            : []),
+        ],
+      },
+    ]);
+  };
+
   return {
     async create(scope, input = {}): Promise<WorkflowCreateResult> {
       const normalizedScope = normalizeScope(scope);
@@ -281,79 +365,15 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
           const retention = addDuration(deadline, TERMINAL_RETENTION_MS, "instance retention");
           let results: readonly { readonly changes: number }[];
           try {
-            results = await options.sql.batch([
-              {
-                sql: `DELETE FROM tf_workflow_steps
-                      WHERE EXISTS (
-                        SELECT 1 FROM tf_workflow_instances AS instance
-                        WHERE instance.execution_id = tf_workflow_steps.execution_id
-                          AND instance.created_at = tf_workflow_steps.execution_created_at
-                          AND instance.tenant_id = ? AND instance.workflow_resource_uid = ?
-                          AND instance.instance_id = ? AND instance.retention_until <= ?
-                      )`,
-                params: [
-                  normalizedScope.tenantId,
-                  normalizedScope.workflowResourceUid,
-                  instanceId,
-                  timestamp,
-                ],
-              },
-              {
-                sql: `DELETE FROM tf_workflow_events
-                      WHERE execution_id IN (
-                        SELECT execution_id
-                        FROM tf_workflow_instances
-                        WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
-                          AND retention_until <= ?
-                      )`,
-                params: [
-                  normalizedScope.tenantId,
-                  normalizedScope.workflowResourceUid,
-                  instanceId,
-                  timestamp,
-                ],
-              },
-              {
-                sql: `DELETE FROM tf_workflow_instances
-                      WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
-                        AND retention_until <= ?`,
-                params: [
-                  normalizedScope.tenantId,
-                  normalizedScope.workflowResourceUid,
-                  instanceId,
-                  timestamp,
-                ],
-              },
-              {
-                sql: `INSERT INTO tf_workflow_instances
-                        (tenant_id, workflow_resource_uid, instance_id, execution_id,
-                         params_json, status, output_json, error_json,
-                         created_at, updated_at, deadline_at, retention_until, revision)
-                      SELECT ?, ?, ?, ?, ?, 'queued', NULL, NULL, ?, ?, ?, ?, 1
-                      WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM tf_workflow_instances
-                        WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
-                      ) AND ${readySql("?", "?")}`,
-                params: [
-                  normalizedScope.tenantId,
-                  normalizedScope.workflowResourceUid,
-                  instanceId,
-                  executionId,
-                  prepared.paramsJson,
-                  timestamp,
-                  timestamp,
-                  deadline,
-                  retention,
-                  normalizedScope.tenantId,
-                  normalizedScope.workflowResourceUid,
-                  instanceId,
-                  ...(options.workflowResourceDeletion || options.v2ResourceAuthority
-                    ? [normalizedScope.tenantId, normalizedScope.workflowResourceUid]
-                    : []),
-                ],
-              },
-            ]);
+            results = await writeCreateAttemptBatch(
+              normalizedScope,
+              instanceId,
+              executionId,
+              prepared.paramsJson,
+              timestamp,
+              deadline,
+              retention,
+            );
           } catch (error) {
             // A private execution-id collision is recoverable by minting a new
             // fence.  A duplicate public id is represented by the guarded
