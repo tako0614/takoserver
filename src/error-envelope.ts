@@ -109,7 +109,7 @@ export const PORTABLE_STATUS_DIVERGENCES: Readonly<Record<string, readonly numbe
   Object.freeze({
     // src/takoform/routes.ts answers 404 for a wrong method on a known path.
     invalid_argument: [404],
-    // src/takoform/artifacts.ts answers 409 for an upload that is not open.
+    // src/takoform/artifacts/transport.ts answers 409 for an upload that is not open.
     artifact_invalid: [409],
   });
 

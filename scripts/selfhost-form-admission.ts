@@ -35,7 +35,7 @@ import {
   createStandaloneProviderComposition,
   resolveStandaloneProviderMode,
 } from "../src/standalone-provider-composition.ts";
-import { createTakoformArtifacts } from "../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../src/takoform/current-candidates.ts";
 import {
   readReleasedCoreVerifierIdentity,

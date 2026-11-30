@@ -40,8 +40,8 @@ import type { R2BucketLike } from "../src/objects-r2.ts";
 import { signOperatorAssertion } from "../src/operator-key.ts";
 import type { ObjectStoreAccess, Sql, SqlParam, SqlStatement } from "../src/ports.ts";
 import type { D1DatabaseLike, D1ResultLike, D1StatementLike } from "../src/sql-d1.ts";
-import { createTakoformArtifactReconciler } from "../src/takoform/artifact-reconciler.ts";
-import { createExactArtifactRecoveryCoordinator } from "../src/takoform/exact-artifact-recovery-coordinator.ts";
+import { createExactArtifactRecoveryCoordinator } from "../src/takoform/artifacts/exact-recovery-coordinator.ts";
+import { createTakoformArtifactReconciler } from "../src/takoform/artifacts/reconciler.ts";
 
 const FIRST_VERSION = "10000000-0000-4000-8000-000000000001";
 const SECOND_VERSION = "20000000-0000-4000-8000-000000000002";

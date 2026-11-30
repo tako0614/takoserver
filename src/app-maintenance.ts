@@ -8,7 +8,7 @@ import type { RuntimeInputAuthority } from "./runtime-input-preparations.ts";
 import type {
   ArtifactReconcileReport,
   ArtifactReconciler,
-} from "./takoform/artifact-reconciler.ts";
+} from "./takoform/artifacts/reconciler.ts";
 import type { TakoformStore } from "./takoform/store.ts";
 import type { InstalledTakoformForm, TakoformHost } from "./takoform/types.ts";
 

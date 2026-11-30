@@ -1,10 +1,10 @@
-import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
+import { artifactBlobObjectKey } from "../../artifact-blob-key.ts";
 import {
   ARTIFACT_RECOVERY_QUARANTINE_MILLISECONDS,
   type ExactArtifactRecoveryPreparation,
-} from "../artifact-recovery.ts";
-import { canonicalDigest } from "../json.ts";
-import type { Clock, ObjectStoreAccess, Sql, SqlStatement } from "../ports.ts";
+} from "../../artifact-recovery.ts";
+import { canonicalDigest } from "../../json.ts";
+import type { Clock, ObjectStoreAccess, Sql, SqlStatement } from "../../ports.ts";
 
 export interface ExactArtifactRecoveryPreparationOptions {
   readonly sql: Sql;

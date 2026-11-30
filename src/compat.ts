@@ -3,7 +3,7 @@ import { MIGRATIONS } from "./db-schema.ts";
 import { createMemoryObjectStore } from "./objects-mem.ts";
 import type { Clock, ObjectStoreAccess, Sql } from "./ports.ts";
 import { createSqliteSql } from "./sql-sqlite.ts";
-import type { TakoformArtifactTransport } from "./takoform/artifacts.ts";
+import type { TakoformArtifactTransport } from "./takoform/artifacts/transport.ts";
 import { createTakoformHost as assembleTakoformHost } from "./takoform/host.ts";
 import { createTakoformHostAuthority } from "./takoform/host-authority.ts";
 import { InMemoryTakoformResourceDriver } from "./takoform/memory-driver.ts";

@@ -9,7 +9,7 @@ import type { ProviderOffering, ProviderRelation } from "../src/provider-port.ts
 import { createSelfhostProvider } from "../src/providers/selfhost.ts";
 import { createSelfhostActorExecutionHost } from "../src/selfhost-actor-execution-host.ts";
 import { TAKOFORM_APPLY_SELECTION_VERSION } from "../src/takoform/apply-selection.ts";
-import { createTakoformArtifacts } from "../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../src/takoform/artifacts/transport.ts";
 import { installedBindings } from "../src/takoform/bindings.ts";
 import { createTakoformEngine, type EngineContext } from "../src/takoform/engine.ts";
 import { installedForms } from "../src/takoform/forms.ts";

@@ -1,4 +1,4 @@
-import { artifactBlobObjectKey } from "../artifact-blob-key.ts";
+import { artifactBlobObjectKey } from "../../artifact-blob-key.ts";
 import {
   ARTIFACT_RECOVERY_QUARANTINE_MILLISECONDS,
   type Digest,
@@ -14,12 +14,12 @@ import {
   exactArtifactRecoveryExecutionHandoffDigest,
   exactArtifactRecoveryResultSetDigest,
   validateExactArtifactRecoveryExecutionLineage,
-} from "../artifact-recovery.ts";
-import { canonicalDigest } from "../json.ts";
-import type { Clock, ObjectStoreAccess, Row, Sql, SqlStatement } from "../ports.ts";
-import { SqlError } from "../ports.ts";
-import { ARTIFACT_BLOB_IO_LEASE_MILLISECONDS } from "./artifact-blob-io.ts";
-import { prepareExactArtifactRecoveryGroup } from "./exact-artifact-recovery-prepare.ts";
+} from "../../artifact-recovery.ts";
+import { canonicalDigest } from "../../json.ts";
+import type { Clock, ObjectStoreAccess, Row, Sql, SqlStatement } from "../../ports.ts";
+import { SqlError } from "../../ports.ts";
+import { ARTIFACT_BLOB_IO_LEASE_MILLISECONDS } from "./blob-io.ts";
+import { prepareExactArtifactRecoveryGroup } from "./exact-recovery-prepare.ts";
 
 export interface ExactArtifactRecoveryCoordinatorOptions {
   readonly sql: Sql;

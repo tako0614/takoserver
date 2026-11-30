@@ -26,7 +26,7 @@ import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createStandaloneProviderComposition } from "../src/standalone-provider-composition.ts";
 import { createAdmissionHandleIssuer } from "../src/takoform/admission.ts";
 import { createFormAdmissionStore } from "../src/takoform/admission-store.ts";
-import { createTakoformArtifacts } from "../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../src/takoform/current-candidates.ts";
 import { takoformActivationAudience } from "../src/takoform/host-authority.ts";
 import {

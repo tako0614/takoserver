@@ -1,6 +1,6 @@
 import type { JsonObject } from "../ports.ts";
-import type { TakoformArtifactTransport } from "./artifacts.ts";
-import { ArtifactInputError } from "./artifacts.ts";
+import type { TakoformArtifactTransport } from "./artifacts/transport.ts";
+import { ArtifactInputError } from "./artifacts/transport.ts";
 import { type BindingRegistry, installedBindings } from "./bindings.ts";
 import type { EngineContext, TakoformEngine } from "./engine.ts";
 import {

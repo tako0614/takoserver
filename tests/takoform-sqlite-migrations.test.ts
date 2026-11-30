@@ -14,7 +14,7 @@ import {
 import type { JsonObject } from "../src/ports.ts";
 import { createProviderDriver } from "../src/provider-driver.ts";
 import type { Provider } from "../src/provider-port.ts";
-import type { TakoformArtifactManifest } from "../src/takoform/artifacts.ts";
+import type { TakoformArtifactManifest } from "../src/takoform/artifacts/transport.ts";
 import { memoizeArtifacts } from "../src/takoform/engine.ts";
 import {
   applySqliteMigrationApplication,

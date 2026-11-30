@@ -5,12 +5,12 @@ import { bytesDigest } from "../src/json.ts";
 import { createMemoryObjectStore } from "../src/objects-mem.ts";
 import type { ObjectStoreAccess, Sql } from "../src/ports.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
-import { createTakoformArtifactReconciler } from "../src/takoform/artifact-reconciler.ts";
+import { createTakoformArtifactReconciler } from "../src/takoform/artifacts/reconciler.ts";
 import {
   createTakoformArtifacts,
   type TakoformArtifactManifest,
   type TakoformArtifactPrincipal,
-} from "../src/takoform/artifacts.ts";
+} from "../src/takoform/artifacts/transport.ts";
 
 const MIGRATION = "0043_artifact_blob_io_fences.sql";
 const PRINCIPAL: TakoformArtifactPrincipal = {

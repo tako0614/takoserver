@@ -10,7 +10,7 @@ import { createSelfhostContainerBootstrap } from "../../../src/selfhost-containe
 import { ensureSigningKey } from "../../../src/signing-key.ts";
 import { createSqliteSql } from "../../../src/sql-sqlite.ts";
 import { createStandaloneProviderComposition } from "../../../src/standalone-provider-composition.ts";
-import { createTakoformArtifacts } from "../../../src/takoform/artifacts.ts";
+import { createTakoformArtifacts } from "../../../src/takoform/artifacts/transport.ts";
 import { currentTakoformCandidates } from "../../../src/takoform/current-candidates.ts";
 import type { WorkerdRuntime } from "../../../src/workerd-runtime.ts";
 import { TEST_TAKOFORM_V2_CONFIG } from "../../helpers/takoform-v2-config.ts";

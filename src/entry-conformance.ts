@@ -14,7 +14,7 @@ import { migrateSqlite } from "./migrate-sqlite.ts";
 import { createFileObjectStore } from "./objects-fs.ts";
 import type { JsonObject } from "./ports.ts";
 import { createSqliteSql } from "./sql-sqlite.ts";
-import { createTakoformArtifacts } from "./takoform/artifacts.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import { InMemoryTakoformResourceDriver } from "./takoform/memory-driver.ts";
 import type { TakoformRouteConfiguration } from "./takoform/routes.ts";
 import { createTakoformStore, type ResourceAddress } from "./takoform/store.ts";
