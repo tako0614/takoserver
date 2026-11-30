@@ -36,7 +36,6 @@ import {
 } from "./forms/worker-specs.ts";
 import type { V2Execution } from "./types.ts";
 import { projectV2WorkerCodeVersion } from "./worker-code-runtime.ts";
-import type { V2CodeConfiguredInputReader } from "./worker-lifecycle-backend.ts";
 import type { V2WorkerPublicationResolution } from "./worker-publication-state.ts";
 import type { V2ResolvedServiceBinding } from "./worker-service-resolution.ts";
 import {
@@ -47,6 +46,7 @@ import {
   projectV2ForwardStaticWorkerVersion,
   projectV2StaticWorkerVersion,
 } from "./worker-static-runtime.ts";
+import type { V2CodeConfiguredInputReader } from "./worker-version-configured-input-reader.ts";
 import type { V2WorkflowBindingClaim } from "./workflow-binding-authority.ts";
 import { projectV2WorkflowForward } from "./workflow-binding-projection.ts";
 

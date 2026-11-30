@@ -98,8 +98,6 @@ import {
   createInternalV2ForwardWorkerVersionForm,
   createInternalV2ModuleWorkerForm,
   createInternalV2WorkerVersionForm,
-  createV2CodeConfiguredInputReader,
-  createV2ForwardCodeConfiguredInputReader,
   MODULE_WORKER_LIFECYCLE_BACKEND_ID,
 } from "./takoform-v2/worker-lifecycle-backend.ts";
 import {
@@ -108,6 +106,10 @@ import {
 } from "./takoform-v2/worker-publication-state.ts";
 import type { V2QueueConsumerCapability } from "./takoform-v2/worker-queue-admission.ts";
 import { createV2WorkerdWorkerRuntimeReaders } from "./takoform-v2/worker-runtime-readers.ts";
+import {
+  createV2CodeConfiguredInputReader,
+  createV2ForwardCodeConfiguredInputReader,
+} from "./takoform-v2/worker-version-configured-input-reader.ts";
 import type {
   createV2ForwardWorkerVersionConfiguredInputSealer,
   createV2WorkerVersionConfiguredInputSealer,
