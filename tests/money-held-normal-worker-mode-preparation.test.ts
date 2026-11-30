@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   inspectMoneyNativeBuildDependencyTree,
   inspectMoneyNativeBuildSourceTree,
 } from "../scripts/deploy/money-native-build-closure.ts";
+import { readNativeBuildRegularFile } from "../scripts/deploy/native-build-tree-reader.ts";
 import {
   assertMoneyUnitHeldNormalWorkerModePreparationCurrent,
   inspectMoneyNormalWorkerModeFunctionSource,
@@ -136,6 +137,19 @@ test("component dependency closure agrees across distinct physical copies and in
     expect(inspectMoneyNativeBuildDependencyTree(join(root, "two")).contentDigest).not.toBe(
       one.contentDigest,
     );
+  });
+});
+
+test("native tool read retains same-path inode identity across equal-byte replacement", () => {
+  withTree((root) => {
+    const path = join(root, "tool.js");
+    writeFileSync(path, "unchanged tool bytes");
+    const before = readNativeBuildRegularFile(path);
+    renameSync(path, join(root, "previous-tool.js"));
+    writeFileSync(path, before.bytes);
+    const after = readNativeBuildRegularFile(path);
+    expect(after.bytes).toEqual(before.bytes);
+    expect(after.identity).not.toBe(before.identity);
   });
 });
 
