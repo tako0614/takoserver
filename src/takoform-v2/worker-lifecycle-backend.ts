@@ -1204,6 +1204,7 @@ type FamilyVersionOptions =
         resolveForwardVersion(input: {
           execution: V2Execution;
         }): Promise<V2WorkerVersionResolution>;
+        resolveForVersionForm?: (formUrl: string) => VersionState["resolveVersion"];
       };
     });
 
@@ -1232,11 +1233,11 @@ function familyVersionForm(
 ): V2Form {
   if (!options.targetKey) throw new TypeError("targetKey is required");
   if ("sql" in options) {
-    const resolveForwardVersion = options.publicationState.resolveForwardVersion.bind(
-      options.publicationState,
-    );
+    const resolveVersion =
+      options.publicationState.resolveForVersionForm?.(versionForm) ??
+      options.publicationState.resolveForwardVersion.bind(options.publicationState);
     return unifiedWorkerVersionForm(
-      { ...options, publicationState: { resolveVersion: resolveForwardVersion } },
+      { ...options, publicationState: { resolveVersion } },
       versionForm,
     );
   }

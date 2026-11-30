@@ -8,6 +8,10 @@ import { CONTAINER_CONTRACT as C, V2_CONTAINER_F2_FORM } from "../src/container-
 import type { JsonObject } from "../src/ports.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createTakoformV2Engine } from "../src/takoform-v2/engine.ts";
+import {
+  CONTAINER_CONSUMER_WORKER_DEPLOYMENT_FORM_URL,
+  CONTAINER_CONSUMER_WORKER_VERSION_FORM_URL,
+} from "../src/takoform-v2/forms/container-consumer-specs.ts";
 import { WORKER_BUNDLE_FORM_URL } from "../src/takoform-v2/forms/worker-bundle.ts";
 import { createWorkerBundleHost } from "../src/takoform-v2/forms/worker-bundle-backend.ts";
 import {
@@ -20,6 +24,8 @@ import {
   MODULE_WORKER_FORM_URL,
   parseForwardWorkerVersionSpec,
   validateForwardWorkerVersionUpdate,
+  WORKER_DEPLOYMENT_FORM_URL,
+  WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
 import { createV2ForwardContainerWorkerPublicationState } from "../src/takoform-v2/index.ts";
 import { createV2Store } from "../src/takoform-v2/store.ts";
@@ -37,6 +43,32 @@ const SPACE = "space";
 const MODULE_URL = "https://artifacts.example.test/forward-container/index.js";
 const MANIFEST_URL = "https://artifacts.example.test/forward-container/manifest.json";
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+test("publication state owns exact Form to resolver selection without changing legacy methods", () => {
+  const f = fixture();
+  try {
+    for (const state of [f.generic, f.old, f.fresh]) {
+      expect(state.resolveForDeploymentForm(WORKER_DEPLOYMENT_FORM_URL)).toBe(state.resolve);
+      expect(state.resolveForDeploymentForm(FORWARD_WORKER_DEPLOYMENT_FORM_URL)).toBe(
+        state.resolveForward,
+      );
+      expect(state.resolveForDeploymentForm(CONTAINER_CONSUMER_WORKER_DEPLOYMENT_FORM_URL)).toBe(
+        state.resolveForward,
+      );
+      expect(state.resolveForVersionForm(WORKER_VERSION_FORM_URL)).toBe(state.resolveVersion);
+      expect(state.resolveForVersionForm(FORWARD_WORKER_VERSION_FORM_URL)).toBe(
+        state.resolveForwardVersion,
+      );
+      expect(state.resolveForVersionForm(CONTAINER_CONSUMER_WORKER_VERSION_FORM_URL)).toBe(
+        state.resolveForwardVersion,
+      );
+      expect(() => state.resolveForDeploymentForm(WORKER_VERSION_FORM_URL)).toThrow(TypeError);
+      expect(() => state.resolveForVersionForm(WORKER_DEPLOYMENT_FORM_URL)).toThrow(TypeError);
+    }
+  } finally {
+    f.close();
+  }
+});
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "forward-container-publication-"));
