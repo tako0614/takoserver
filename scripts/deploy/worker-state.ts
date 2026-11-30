@@ -5,10 +5,13 @@ import {
   deploymentVariables,
   expectedWorkerSecrets,
   HOSTED_BROWSER_BILLING_STAGING_RPC,
+  type LegacyHostServiceBinding,
   SHARED_AUTH_STAGING_ACCOUNTS_FINANCIAL_PROOF,
   type WorkerVersionAuthorityProfile,
 } from "./realized-config.ts";
 import { type DeployTarget, isArtifactBlobIoQuiescedTarget } from "./target.ts";
+
+export type { LegacyHostServiceBinding } from "./realized-config.ts";
 
 const VERSION_ID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/u;
 const EXACT_VERSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -150,16 +153,6 @@ export type WorkerVersionMetadataBindingProfile = "current" | "pre-version-metad
 export interface WorkerBindingTarget {
   readonly d1: { readonly databaseId: string };
   readonly r2: { readonly bucketName: string };
-}
-
-/**
- * A legacy Hosted edge is intentionally not part of `DeployTarget`.  Retirement
- * reads this opaque service identity from the authoritative predecessor and
- * carries it only through the named transition profile.
- */
-export interface LegacyHostServiceBinding {
-  readonly service: string;
-  readonly entrypoint: string;
 }
 
 /**
