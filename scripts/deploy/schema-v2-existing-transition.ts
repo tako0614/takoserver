@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { type DeployPhase, preflightError, verificationError } from "./errors.ts";
 import type { CommandResult } from "./process.ts";
-import type { DeployTarget } from "./target.ts";
 import {
   type ProviderExecutorInspection,
   providerExecutorAllowsPublication,
   type WorkerProviderExecutorQualification,
-} from "./worker.ts";
+} from "./provider-executor-qualification.ts";
+import type { DeployTarget } from "./target.ts";
 import {
   inspectLiveWorkerVersion,
   type WorkerState,
