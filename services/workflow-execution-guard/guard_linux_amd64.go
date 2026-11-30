@@ -732,7 +732,7 @@ func (stream *journalStream) close() {
 	})
 }
 
-func (stream *journalStream) run(controller *controller, writer *replyWriter) {
+func (stream *journalStream) run(signal func(Code), writer *replyWriter) {
 	defer stream.close()
 	defer close(stream.done)
 	reader := bufio.NewReaderSize(stream.stderr, 4096)
@@ -740,7 +740,7 @@ func (stream *journalStream) run(controller *controller, writer *replyWriter) {
 	for {
 		line, terminated, err := readJournalLine(reader, stream.token)
 		if err != nil {
-			stream.fail(controller, guardError(CodeProtocolJournal, err))
+			stream.fail(signal, guardError(CodeProtocolJournal, err))
 			return
 		}
 		if line == nil {
@@ -756,28 +756,28 @@ func (stream *journalStream) run(controller *controller, writer *replyWriter) {
 			markerErr = errors.New("journal marker was truncated before newline")
 		}
 		if markerErr != nil {
-			stream.fail(controller, guardError(CodeProtocolJournal, markerErr))
+			stream.fail(signal, guardError(CodeProtocolJournal, markerErr))
 			return
 		}
 		if sequence != expected {
-			stream.fail(controller, guardError(CodeProtocolJournal, errors.New("journal sequence is not consecutive")))
+			stream.fail(signal, guardError(CodeProtocolJournal, errors.New("journal sequence is not consecutive")))
 			return
 		}
 		if writer == nil {
-			stream.fail(controller, guardError(CodeProtocolJournal, errors.New("journal writer unavailable")))
+			stream.fail(signal, guardError(CodeProtocolJournal, errors.New("journal writer unavailable")))
 			return
 		}
 		if err := writer.sendJournal(sequence); err != nil {
-			stream.fail(controller, err)
+			stream.fail(signal, err)
 			return
 		}
 		expected++
 	}
 }
 
-func (stream *journalStream) fail(controller *controller, err error) {
+func (stream *journalStream) fail(signal func(Code), err error) {
 	stream.setError(err)
-	controller.signal(errorCode(err, CodeProtocolJournal))
+	signal(errorCode(err, CodeProtocolJournal))
 }
 
 func readJournalLine(reader *bufio.Reader, token string) ([]byte, bool, error) {
@@ -1374,7 +1374,7 @@ func (controller *controller) spawnChild(
 		controller.child = command.Process
 	}
 	controller.mu.Unlock()
-	go stream.run(controller, journalWriter)
+	go stream.run(controller.signal, journalWriter)
 	if stopped {
 		killErr := killAndWait(command.Process)
 		attempt.setKillError(killErr)

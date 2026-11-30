@@ -364,9 +364,9 @@ func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 			var output bytes.Buffer
 			replyWriter := newReplyWriter(&output, nil)
 			replyWriter.start()
-			controller := newController(testExecutable(t))
+			var terminalCode Code
 			stream := newJournalStream(testIdentity, reader)
-			go stream.run(controller, replyWriter)
+			go stream.run(func(code Code) { terminalCode = code }, replyWriter)
 			if _, err := io.WriteString(writer, testCase.input); err != nil && testCase.wantCode == "" {
 				t.Fatal(err)
 			}
@@ -376,8 +376,8 @@ func TestJournalMarkerStreamAcceptsOnlyConsecutiveTrustedMarkers(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("journal reader did not finish")
 			}
-			if got := controller.terminalCode(); got != testCase.wantCode {
-				t.Fatalf("terminal code = %s, want %s", got, testCase.wantCode)
+			if terminalCode != testCase.wantCode {
+				t.Fatalf("terminal code = %s, want %s", terminalCode, testCase.wantCode)
 			}
 			// Enqueue a barrier to ensure accepted journal frames reached the
 			// bounded writer before inspecting the output bytes.
