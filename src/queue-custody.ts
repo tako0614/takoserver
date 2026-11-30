@@ -1,4 +1,4 @@
-import type { Sql, SqlStatement } from "./ports.ts";
+import type { Sql, SqlParam, SqlStatement } from "./ports.ts";
 import { V2_QUEUE_ID_PREFIX } from "./queue-v2-identity.ts";
 
 const MAX_MESSAGE_BYTES = 127_000;
@@ -560,23 +560,24 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
   const admissionStatements = (
     targetValue: QueueCustodyTarget,
     messageValues: readonly QueueCustodyAdmission[],
+    guard?: { readonly predicate: string; readonly params: () => readonly SqlParam[] },
   ): readonly SqlStatement[] => {
     const target = queueTarget(targetValue);
     if (messageValues.length < 1 || messageValues.length > MAX_BATCH_MESSAGES) {
       throw new TypeError("queue custody admission batch is invalid");
     }
     const acceptedAt = now();
-    return messageValues.map((value) => {
+    const insertPrefix =
+      "INSERT INTO selfhost_queue_messages " +
+      "(queue_id, message_id, body, enqueued_at_ms, visible_at_ms, expires_at_ms, deliveries) ";
+    const baseStatements = messageValues.map((value): SqlStatement => {
       const message = admission(value);
       const delay =
         message.delaySeconds === undefined
           ? target.deliveryDelaySeconds
           : delaySeconds(message.delaySeconds, "queue custody delivery delay is invalid");
       return {
-        sql:
-          "INSERT INTO selfhost_queue_messages " +
-          "(queue_id, message_id, body, enqueued_at_ms, visible_at_ms, expires_at_ms, deliveries) " +
-          "VALUES (?, ?, ?, ?, ?, ?, 0)",
+        sql: `${insertPrefix}VALUES (?, ?, ?, ?, ?, ?, 0)`,
         params: [
           target.queueId,
           message.messageId,
@@ -587,6 +588,14 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
         ],
       };
     });
+    if (!guard) return baseStatements;
+    const guardedSql = `${insertPrefix}SELECT ?, ?, ?, ?, ?, ?, 0 WHERE ${guard.predicate}`;
+    return baseStatements.map(
+      (statement): SqlStatement => ({
+        sql: guardedSql,
+        params: [...(statement.params ?? []), ...guard.params()],
+      }),
+    );
   };
 
   const readGeneration = async (
@@ -1381,61 +1390,54 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
       ) {
         throw new TypeError("v2 Queue source batch identity is invalid");
       }
-      const statements = admissionStatements(target, messages).map((statement): SqlStatement => {
-        const suffix = "VALUES (?, ?, ?, ?, ?, ?, 0)";
-        if (!statement.sql.endsWith(suffix)) {
-          throw new Error("Queue admission statement changed unexpectedly");
-        }
-        return {
-          sql: `${statement.sql.slice(0, -suffix.length)}SELECT ?, ?, ?, ?, ?, ?, 0 WHERE ${V2_PRODUCER_GUARD}${source ? ` AND ${V2_SOURCE_INVOCATION_GUARD}` : ""}${sourceBatch ? ` AND ${V2_SOURCE_QUEUE_BATCH_GUARD}` : ""}`,
-          params: [
-            ...(statement.params ?? []),
-            claim.workerVersionUid,
-            claim.workerVersionOperationId,
-            claim.queueUid,
-            claim.principal,
-            claim.space,
-            claim.targetKey,
-            target.messageRetentionSeconds,
-            target.deliveryDelaySeconds,
-            claim.workerUid,
-            claim.bindingName,
-            ...(source
-              ? [
-                  source.invocationId,
-                  source.custodyToken,
-                  claim.principal,
-                  claim.space,
-                  claim.targetKey,
-                  claim.workerUid,
-                  claim.workerVersionUid,
-                  claim.workerVersionOperationId,
-                  source.incarnationId,
-                  source.servingSourceOperationId,
-                ]
-              : []),
-            ...(sourceBatch
-              ? [
-                  sourceBatch.batchId,
-                  sourceBatch.reservationToken,
-                  sourceBatch.queueId,
-                  sourceBatch.consumerUid,
-                  sourceBatch.generation,
-                  sourceBatch.workerUid,
-                  sourceBatch.servingSourceOperationId,
-                  sourceBatch.workerVersionUid,
-                  sourceBatch.workerVersionGeneration,
-                  sourceBatch.incarnationOperationId,
-                  claim.principal,
-                  claim.space,
-                  claim.targetKey,
-                  claim.workerUid,
-                  claim.workerVersionUid,
-                  claim.workerVersionOperationId,
-                ]
-              : []),
-          ],
-        };
+      const statements = admissionStatements(target, messages, {
+        predicate: `${V2_PRODUCER_GUARD}${source ? ` AND ${V2_SOURCE_INVOCATION_GUARD}` : ""}${sourceBatch ? ` AND ${V2_SOURCE_QUEUE_BATCH_GUARD}` : ""}`,
+        params: () => [
+          claim.workerVersionUid,
+          claim.workerVersionOperationId,
+          claim.queueUid,
+          claim.principal,
+          claim.space,
+          claim.targetKey,
+          target.messageRetentionSeconds,
+          target.deliveryDelaySeconds,
+          claim.workerUid,
+          claim.bindingName,
+          ...(source
+            ? [
+                source.invocationId,
+                source.custodyToken,
+                claim.principal,
+                claim.space,
+                claim.targetKey,
+                claim.workerUid,
+                claim.workerVersionUid,
+                claim.workerVersionOperationId,
+                source.incarnationId,
+                source.servingSourceOperationId,
+              ]
+            : []),
+          ...(sourceBatch
+            ? [
+                sourceBatch.batchId,
+                sourceBatch.reservationToken,
+                sourceBatch.queueId,
+                sourceBatch.consumerUid,
+                sourceBatch.generation,
+                sourceBatch.workerUid,
+                sourceBatch.servingSourceOperationId,
+                sourceBatch.workerVersionUid,
+                sourceBatch.workerVersionGeneration,
+                sourceBatch.incarnationOperationId,
+                claim.principal,
+                claim.space,
+                claim.targetKey,
+                claim.workerUid,
+                claim.workerVersionUid,
+                claim.workerVersionOperationId,
+              ]
+            : []),
+        ],
       });
       const writes = await sql.batch(statements);
       if (writes.every((write) => write.changes === 1)) return true;
