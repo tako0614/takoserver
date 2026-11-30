@@ -75,14 +75,17 @@ export interface TakoformArtifactManifest {
   readonly files?: readonly FileDeclaration[];
 }
 
-export interface TakoformArtifactTransport {
+export interface TakoformArtifactReader {
+  resolveManifest(tenantId: string, digest: string): Promise<TakoformArtifactManifest | null>;
+  resolveBlob(tenantId: string, digest: string): Promise<Uint8Array | null>;
+}
+
+export interface TakoformArtifactTransport extends TakoformArtifactReader {
   handle(
     request: Request,
     principal: TakoformArtifactPrincipal,
     failure: TakoformArtifactFailure,
   ): Promise<Response | null>;
-  resolveManifest(tenantId: string, digest: string): Promise<TakoformArtifactManifest | null>;
-  resolveBlob(tenantId: string, digest: string): Promise<Uint8Array | null>;
 }
 
 export class ArtifactInputError extends Error {
