@@ -436,62 +436,13 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
           await sendV3Event(normalizedScope, normalizedId, current, event, timestamp);
           return;
         }
-        const results = await options.sql.batch([
-          {
-            sql: `INSERT INTO tf_workflow_events
-             (tenant_id, workflow_resource_uid, instance_id, execution_id,
-              type, payload_json, created_at)
-           SELECT tenant_id, workflow_resource_uid, instance_id, execution_id,
-                  ?, ?, ?
-           FROM tf_workflow_instances
-           WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
-             AND execution_id = ?
-             AND created_at = ?
-             AND retention_until > ? AND deadline_at > ?
-             AND status NOT IN ('complete', 'errored', 'terminated')`,
-            params: [
-              event.type,
-              event.payloadJson,
-              timestamp,
-              normalizedScope.tenantId,
-              normalizedScope.workflowResourceUid,
-              normalizedId,
-              current.executionId,
-              current.createdAt,
-              timestamp,
-              timestamp,
-            ],
-          },
-          {
-            sql: `UPDATE tf_workflow_instances
-                  SET wake_at = CASE WHEN wake_at IS NULL OR wake_at > ? THEN ? ELSE wake_at END,
-                      revision = revision + 1
-                  WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
-                    AND execution_id = ? AND created_at = ?
-                    AND retention_until > ? AND deadline_at > ?
-                    AND status = 'waiting'
-                    AND EXISTS (
-                      SELECT 1 FROM tf_workflow_steps AS step
-                      WHERE step.execution_id = tf_workflow_instances.execution_id
-                        AND step.execution_created_at = tf_workflow_instances.created_at
-                        AND step.name = tf_workflow_instances.pending_step_name
-                        AND step.kind = 'wait' AND step.wait_type = ?
-                        AND step.state = 'waiting'
-                    )`,
-            params: [
-              timestamp,
-              timestamp,
-              normalizedScope.tenantId,
-              normalizedScope.workflowResourceUid,
-              normalizedId,
-              current.executionId,
-              current.createdAt,
-              timestamp,
-              timestamp,
-              event.type,
-            ],
-          },
-        ]);
+        const results = await writeLegacyEventBatch(
+          normalizedScope,
+          normalizedId,
+          current,
+          event,
+          timestamp,
+        );
         if (results.length !== 2) throw new Error("workflow event batch was truncated");
         if (results[0]?.changes === 1) return;
 
@@ -653,6 +604,71 @@ export function createWorkflowInstances(options: WorkflowInstancesOptions): Work
       });
     },
   };
+
+  function writeLegacyEventBatch(
+    scope: WorkflowScope,
+    instanceId: string,
+    current: StoredWorkflowInstance,
+    event: PreparedWorkflowEvent,
+    timestamp: number,
+  ): ReturnType<Sql["batch"]> {
+    return options.sql.batch([
+      {
+        sql: `INSERT INTO tf_workflow_events
+             (tenant_id, workflow_resource_uid, instance_id, execution_id,
+              type, payload_json, created_at)
+           SELECT tenant_id, workflow_resource_uid, instance_id, execution_id,
+                  ?, ?, ?
+           FROM tf_workflow_instances
+           WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
+             AND execution_id = ?
+             AND created_at = ?
+             AND retention_until > ? AND deadline_at > ?
+             AND status NOT IN ('complete', 'errored', 'terminated')`,
+        params: [
+          event.type,
+          event.payloadJson,
+          timestamp,
+          scope.tenantId,
+          scope.workflowResourceUid,
+          instanceId,
+          current.executionId,
+          current.createdAt,
+          timestamp,
+          timestamp,
+        ],
+      },
+      {
+        sql: `UPDATE tf_workflow_instances
+                  SET wake_at = CASE WHEN wake_at IS NULL OR wake_at > ? THEN ? ELSE wake_at END,
+                      revision = revision + 1
+                  WHERE tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ?
+                    AND execution_id = ? AND created_at = ?
+                    AND retention_until > ? AND deadline_at > ?
+                    AND status = 'waiting'
+                    AND EXISTS (
+                      SELECT 1 FROM tf_workflow_steps AS step
+                      WHERE step.execution_id = tf_workflow_instances.execution_id
+                        AND step.execution_created_at = tf_workflow_instances.created_at
+                        AND step.name = tf_workflow_instances.pending_step_name
+                        AND step.kind = 'wait' AND step.wait_type = ?
+                        AND step.state = 'waiting'
+                    )`,
+        params: [
+          timestamp,
+          timestamp,
+          scope.tenantId,
+          scope.workflowResourceUid,
+          instanceId,
+          current.executionId,
+          current.createdAt,
+          timestamp,
+          timestamp,
+          event.type,
+        ],
+      },
+    ]);
+  }
 
   async function sendV3Event(
     scope: WorkflowScope,
