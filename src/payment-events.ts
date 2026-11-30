@@ -1,7 +1,7 @@
 import type { Ledger } from "./ledger.ts";
 import { minorToMicros } from "./money.ts";
 import type { Clock, Sql } from "./ports.ts";
-import type { BillingReconcileReport, SubscriptionPayments } from "./stripe-billing.ts";
+import type { SubscriptionPayments } from "./subscription-payments.ts";
 
 /**
  * Payments this Host learns about without the payer coming back.
@@ -51,6 +51,14 @@ export interface PaymentEventReceipt {
   readonly detail: string | null;
   /** True when an earlier delivery of the same event already settled it. */
   readonly duplicate: boolean;
+}
+
+export interface BillingReconcileReport {
+  readonly examined: number;
+  readonly applied: number;
+  readonly unresolved: number;
+  readonly truncated: boolean;
+  readonly handlerVersion: 1;
 }
 
 export interface FundingReconcileReport {
