@@ -1,3 +1,4 @@
+// biome-ignore assist/source/organizeImports: Load the retained Host in its original dependency initialization order.
 import type { AiGateway } from "./ai-port.ts";
 import { createAppMaintenanceTick, type TickReport } from "./app-maintenance.ts";
 import {
@@ -77,11 +78,9 @@ import {
 import { installedBindings } from "./takoform/bindings.ts";
 import { createTakoformEngine } from "./takoform/engine.ts";
 import { installedForms, sameFormRef } from "./takoform/forms.ts";
-import { type CreateTakoformHostOptions, createTakoformHost } from "./takoform/host.ts";
-import {
-  createTakoformHostAuthority,
-  type TakoformHostAuthority,
-} from "./takoform/host-authority.ts";
+import { createAppRetainedHost } from "./app-retained-host.ts";
+import type { CreateTakoformHostOptions } from "./takoform/host.ts";
+import type { TakoformHostAuthority } from "./takoform/host-authority.ts";
 import { createDeferredOperations } from "./takoform/operations.ts";
 import { createTakoformRoutes, DEFAULT_TAKOFORM_ROUTES } from "./takoform/routes.ts";
 import type { TakoformStore } from "./takoform/store.ts";
@@ -940,181 +939,116 @@ export function buildApp(ports: AppPorts): App {
     (ports.driver === undefined
       ? createProviderFormAvailability(ports.providers ?? [])
       : undefined);
-  const hostAuthority =
-    ports.hostAuthority ??
-    (ports.takoformHostFactory
-      ? undefined
-      : createTakoformHostAuthority({
-          sql: ports.sql,
-          objects: ports.objects,
-          hostId: ports.publicOrigin,
-          ...(ports.publicWorkerVersionId
-            ? { publicWorkerVersionId: ports.publicWorkerVersionId }
-            : {}),
-          ...(ports.formImplementationDigest
-            ? { implementationDigest: ports.formImplementationDigest }
-            : {}),
-          candidates: ports.hostForms,
-          ...(driver.workerClassRuntime ? { workerClassRuntime: driver.workerClassRuntime } : {}),
-          bindings: ports.hostBindings ?? [],
-          technicalAvailability: availability ?? {
-            async resolve() {
-              return { executable: false, activated: false, availableToPrincipal: false };
-            },
-          },
-        }));
-  const hostOptions: Omit<CreateTakoformHostOptions, "authority"> = {
-    sql: ports.sql,
-    objects: ports.objects,
-    // The ordinary organization lane accepts an API key carrying
-    // resources:read or resources:write (a writer retains read compatibility).
-    // A reseller may instead issue a short-lived run token pinned to one paid
-    // reservation and one exact Resource address. The latter is useful to a
-    // hosted runner because it never receives the reseller's organization
-    // key and cannot cross into another opaque tenant space.
-    //
-    // A signed-in person may enter it too, and must say which organization
-    // they are acting for. A key names one organization by existing; a
-    // session names a person, who may own several, and guessing which of
-    // somebody's organizations to bill is not a guess worth making. The
-    // header is ignored for a key, whose organization is not up for
-    // discussion.
-    authenticate: async (request) => {
-      const authorization = request.headers.get("authorization");
-      const actor = await accounts.authenticate(authorization);
-      if (actor?.kind === "api_key") {
-        const resourceScopes = actor.scopes.filter(
-          (scope): scope is TakoformHostResourceScope =>
-            scope === "resources:read" || scope === "resources:write",
-        );
-        return actor.organizationId && grants(actor.scopes, "resources:read")
-          ? {
-              tenantId: actor.organizationId,
-              principalId: actor.hostPrincipalId,
-              scopes: resourceScopes,
-            }
-          : null;
-      }
-      if (actor?.kind === "session") {
-        const organizationId = request.headers.get("takoform-organization");
-        if (!organizationId) return null;
-        const owned = await accounts
-          .requireOwner(actor, organizationId)
-          .then(() => true)
-          .catch(() => false);
-        return owned ? { tenantId: organizationId, principalId: actor.hostPrincipalId } : null;
-      }
-
-      const tenantRun = await authenticateTenantRunCredential(authorization);
-      if (tenantRun) return tenantRun.principal;
-      const bearer = authorization?.startsWith("Bearer ")
-        ? authorization.slice("Bearer ".length)
+  // The ordinary organization lane accepts an API key carrying
+  // resources:read or resources:write (a writer retains read compatibility).
+  // A reseller may instead issue a short-lived run token pinned to one paid
+  // reservation and one exact Resource address. The latter is useful to a
+  // hosted runner because it never receives the reseller's organization
+  // key and cannot cross into another opaque tenant space.
+  //
+  // A signed-in person may enter it too, and must say which organization
+  // they are acting for. A key names one organization by existing; a
+  // session names a person, who may own several, and guessing which of
+  // somebody's organizations to bill is not a guess worth making. The
+  // header is ignored for a key, whose organization is not up for
+  // discussion.
+  const authenticate: CreateTakoformHostOptions["authenticate"] = async (request) => {
+    const authorization = request.headers.get("authorization");
+    const actor = await accounts.authenticate(authorization);
+    if (actor?.kind === "api_key") {
+      const resourceScopes = actor.scopes.filter(
+        (scope): scope is TakoformHostResourceScope =>
+          scope === "resources:read" || scope === "resources:write",
+      );
+      return actor.organizationId && grants(actor.scopes, "resources:read")
+        ? {
+            tenantId: actor.organizationId,
+            principalId: actor.hostPrincipalId,
+            scopes: resourceScopes,
+          }
         : null;
-      if (!bearer) return null;
-      try {
-        // Exact-Resource reservation tokens share the Takoform audience with
-        // the tenant-run credential above but have a closed, disjoint shape.
-        const claims = await tokens.verifyTakoformRunToken(bearer);
-        const reservation = await reseller.reservation({
-          organizationId: claims.organizationId,
-          tenantRef: claims.tenantRef,
-          reservationId: claims.reservationId,
-        });
-        if (
-          reservation.offeringId !== claims.offeringId ||
-          reservation.offeringDigest !== claims.offeringDigest ||
-          (claims.mode === "provision"
-            ? reservation.status !== "active"
-            : reservation.status !== "captured")
-        ) {
-          return null;
-        }
-        return {
-          tenantId: claims.organizationId,
-          principalId: `run:${claims.tokenId}`,
-          scope: {
-            space: claims.tenantRef,
-            formRef: claims.formRef,
-            resourceName: claims.resourceName,
-            mode: claims.mode,
-            ...(claims.resourceUid === undefined
-              ? {}
-              : { expectedResourceUid: claims.resourceUid }),
-            commercialAuthority: {
-              reservationId: claims.reservationId,
-              offeringId: claims.offeringId,
-              offeringDigest: claims.offeringDigest,
-            },
-            ...(claims.mode === "provision"
-              ? {
-                  claimCreate: async () => {
-                    try {
-                      await tokens.claimTakoformRunTokenForCreate(bearer);
-                    } catch (error) {
-                      if (error instanceof TokenError && error.code === "token_replayed") {
-                        throw new TakoformHostError("resource_busy", 409);
-                      }
-                      if (error instanceof TokenError && error.code === "state_unavailable") {
-                        throw new TakoformHostError("unavailable", 503);
-                      }
-                      throw new TakoformHostError("unauthenticated", 401);
-                    }
-                  },
-                }
-              : {}),
-          },
-        };
-      } catch {
+    }
+    if (actor?.kind === "session") {
+      const organizationId = request.headers.get("takoform-organization");
+      if (!organizationId) return null;
+      const owned = await accounts
+        .requireOwner(actor, organizationId)
+        .then(() => true)
+        .catch(() => false);
+      return owned ? { tenantId: organizationId, principalId: actor.hostPrincipalId } : null;
+    }
+
+    const tenantRun = await authenticateTenantRunCredential(authorization);
+    if (tenantRun) return tenantRun.principal;
+    const bearer = authorization?.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length)
+      : null;
+    if (!bearer) return null;
+    try {
+      // Exact-Resource reservation tokens share the Takoform audience with
+      // the tenant-run credential above but have a closed, disjoint shape.
+      const claims = await tokens.verifyTakoformRunToken(bearer);
+      const reservation = await reseller.reservation({
+        organizationId: claims.organizationId,
+        tenantRef: claims.tenantRef,
+        reservationId: claims.reservationId,
+      });
+      if (
+        reservation.offeringId !== claims.offeringId ||
+        reservation.offeringDigest !== claims.offeringDigest ||
+        (claims.mode === "provision"
+          ? reservation.status !== "active"
+          : reservation.status !== "captured")
+      ) {
         return null;
       }
-    },
-    forms: ports.hostForms,
-    ...(ports.hostBindings ? { bindings: ports.hostBindings } : {}),
+      return {
+        tenantId: claims.organizationId,
+        principalId: `run:${claims.tokenId}`,
+        scope: {
+          space: claims.tenantRef,
+          formRef: claims.formRef,
+          resourceName: claims.resourceName,
+          mode: claims.mode,
+          ...(claims.resourceUid === undefined ? {} : { expectedResourceUid: claims.resourceUid }),
+          commercialAuthority: {
+            reservationId: claims.reservationId,
+            offeringId: claims.offeringId,
+            offeringDigest: claims.offeringDigest,
+          },
+          ...(claims.mode === "provision"
+            ? {
+                claimCreate: async () => {
+                  try {
+                    await tokens.claimTakoformRunTokenForCreate(bearer);
+                  } catch (error) {
+                    if (error instanceof TokenError && error.code === "token_replayed") {
+                      throw new TakoformHostError("resource_busy", 409);
+                    }
+                    if (error instanceof TokenError && error.code === "state_unavailable") {
+                      throw new TakoformHostError("unavailable", 503);
+                    }
+                    throw new TakoformHostError("unauthenticated", 401);
+                  }
+                },
+              }
+            : {}),
+        },
+      };
+    } catch {
+      return null;
+    }
+  };
+  const takoformHost = createAppRetainedHost(ports, {
+    authenticate,
     driver,
-    ...(ports.artifacts ? { artifacts: ports.artifacts } : {}),
-    ...(ports.standardServiceResolver
-      ? { standardServiceResolver: ports.standardServiceResolver }
-      : {}),
-    ...(availability ? { availability } : {}),
+    availability,
     clock,
     randomId,
-    ...(ports.providers && ports.providers.length > 0
-      ? {
-          deferredOperations: {
-            // Provider-backed mutations are external sagas. Their public
-            // operation record is the durable command a scheduled drain can
-            // reconstruct after a Worker process disappears.
-            shouldDefer: () => true,
-            pollsBeforeCommit: 1,
-            // Preserve the stable synchronous Resource response when the
-            // provider and the final durable commit settle in this request.
-            // Only an indeterminate command remains for automatic drainage.
-            executeOnAccept: true,
-            // Provider transports stop awaiting response headers at 30s, so
-            // an inline attempt that cannot settle inside that window is
-            // answered with the deferred contract instead of an HTTP timeout;
-            // the durable saga resumes on the client's own polls.
-            inlineExecuteMilliseconds: 15_000,
-          },
-        }
-      : {}),
-    // The redemption lane: a reseller's single-use provision token buys
-    // exactly one apply of the offering it names, in the tenant's space.
-    provision: { tokens, catalog },
-    blockingRelations: attachments.blocksDeletion,
-  };
-  const createDerivedTakoformHost = (
-    options: Omit<CreateTakoformHostOptions, "authority">,
-  ): TakoformHost => {
-    if (!hostAuthority) throw new Error("Takoform Host authority is unavailable");
-    return createTakoformHost({ ...options, authority: hostAuthority });
-  };
-  const takoformHost =
-    ports.takoformHost ??
-    (ports.takoformHostFactory
-      ? ports.takoformHostFactory(hostOptions)
-      : createDerivedTakoformHost(hostOptions));
-  ports.captureLegacyHostForTests?.(takoformHost);
+    tokens,
+    catalog,
+    attachments,
+  });
 
   const verifyNativeAbsence = driver.verifyNativeAbsence;
   const control = createControlRoutes({

@@ -116,22 +116,30 @@ async function reachableModules(entrypoints: readonly string[]): Promise<Readonl
 }
 
 test("the generated 17-Form corpus is candidate input, never runtime admission", async () => {
-  const [appSource, bunEntrySource, workerEntrySource, hostSourceSelector, edge] =
-    await Promise.all([
-      source("src/app.ts"),
-      source("src/entry-bun.ts"),
-      source("src/entry-worker.ts"),
-      source("src/public-host-form-source.ts"),
-      buildEdgeForms(),
-    ]);
+  const [
+    appSource,
+    retainedHostSource,
+    bunEntrySource,
+    workerEntrySource,
+    hostSourceSelector,
+    edge,
+  ] = await Promise.all([
+    source("src/app.ts"),
+    source("src/app-retained-host.ts"),
+    source("src/entry-bun.ts"),
+    source("src/entry-worker.ts"),
+    source("src/public-host-form-source.ts"),
+    buildEdgeForms(),
+  ]);
   const candidates = currentTakoformCandidates();
 
   expect(appSource).toMatch(/readonly\s+forms\s*:\s*readonly\s+InstalledTakoformForm\[\]/u);
   expect(appSource).toMatch(/readonly\s+hostForms\s*:\s*readonly\s+InstalledTakoformForm\[\]/u);
-  expect(appSource).toMatch(/forms\s*:\s*ports\.hostForms\b/u);
-  expect(appSource).toMatch(/forms\s*:\s*ports\.forms\b/u);
-  expect(appSource).toContain("createTakoformHostAuthority");
-  expect(appSource).toMatch(/candidates\s*:\s*ports\.hostForms\b/u);
+  expect(appSource).toMatch(/createAppRetainedHost\s*\(\s*ports\s*,/u);
+  expect(appSource).toMatch(/forms\s*:\s*ports\.forms\s*,/u);
+  expect(retainedHostSource).toMatch(/forms\s*:\s*ports\.hostForms\s*,/u);
+  expect(retainedHostSource).toContain("createTakoformHostAuthority");
+  expect(retainedHostSource).toMatch(/candidates\s*:\s*ports\.hostForms\s*,/u);
   expect(bunEntrySource).toMatch(
     /const\s+currentCandidates\s*=\s*selectPublicHostFormSource\s*\(\s*process\.env\.TAKOSERVER_FORM_SOURCE_CANDIDATE\s*\)/u,
   );
@@ -155,7 +163,13 @@ test("the generated 17-Form corpus is candidate input, never runtime admission",
   expect(workerEntrySource).not.toContain("currentTakoformCandidates");
   expect(bunEntrySource).not.toContain("stableProductionTakoformCatalog");
   expect(workerEntrySource).not.toContain("stableProductionTakoformCatalog");
-  expect(appSource).not.toContain("stableProductionTakoformCatalog");
+  for (const hostAssemblySource of [appSource, retainedHostSource]) {
+    expect(hostAssemblySource).not.toContain("stableProductionTakoformCatalog");
+    expect(hostAssemblySource).not.toContain("STABLE_PRODUCTION_TAKOFORM_CATALOG");
+    expect(hostAssemblySource).not.toContain("currentTakoformCandidates");
+    expect(hostAssemblySource).not.toContain("selectTakoformCandidates");
+    expect(hostAssemblySource).not.toContain("selectPublicHostFormSource");
+  }
 
   // The vendored provider release is retained historical supply. Its beta
   // identity is observable there, but the current stable Host catalog is a
