@@ -1,6 +1,6 @@
 import { isEdgeFormsApiVersion } from "../form-ref.ts";
 import { bytesDigest } from "../json.ts";
-import type { ArtifactResolver } from "./engine.ts";
+import type { TakoformArtifactReader } from "./artifacts/transport.ts";
 import type { TakoformStoredRelation } from "./relations.ts";
 import type { TakoformStore } from "./store.ts";
 import type {
@@ -25,7 +25,7 @@ interface MigrationContext {
   readonly form: InstalledTakoformForm;
   readonly relations: readonly TakoformStoredRelation[];
   readonly store: Pick<TakoformStore, "readResource">;
-  readonly artifacts: ArtifactResolver;
+  readonly artifacts: TakoformArtifactReader;
   readonly driver: TakoformResourceDriver;
 }
 

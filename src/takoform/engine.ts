@@ -21,7 +21,7 @@ import {
   assertAcceptedAuthorityGrant,
 } from "./accepted-authority.ts";
 import type { TakoformApplySelection } from "./apply-selection.ts";
-import type { TakoformArtifactManifest } from "./artifacts/transport.ts";
+import type { TakoformArtifactManifest, TakoformArtifactReader } from "./artifacts/transport.ts";
 import { type BindingRegistry, installedBindings } from "./bindings.ts";
 import { createResourceDependencySet, type ResourceDependencySet } from "./dependency-fence.ts";
 import { canonicalizeEdgeSpec } from "./edge-semantics.ts";
@@ -110,11 +110,6 @@ import { validateClassHolderRuntime, workerClassCondition } from "./worker-runti
  * are defined in terms of the raw HTTP request itself.
  */
 
-export interface ArtifactResolver {
-  resolveManifest(tenantId: string, digest: string): Promise<TakoformArtifactManifest | null>;
-  resolveBlob(tenantId: string, digest: string): Promise<Uint8Array | null>;
-}
-
 /**
  * Artifact identities are content-addressed digests, so a resolved manifest or
  * blob is immutable for the lifetime of one engine operation. Migration
@@ -123,7 +118,7 @@ export interface ArtifactResolver {
  * store/R2 round trips into one fetch per digest. The memo never crosses
  * engine calls, so a later request still observes freshly stored state.
  */
-export function memoizeArtifacts(resolver: ArtifactResolver): ArtifactResolver {
+export function memoizeArtifacts(resolver: TakoformArtifactReader): TakoformArtifactReader {
   const manifests = new Map<string, Promise<TakoformArtifactManifest | null>>();
   const blobs = new Map<string, Promise<Uint8Array | null>>();
   return {
@@ -282,7 +277,7 @@ export interface CreateTakoformEngineOptions {
   readonly forms: FormRegistry;
   readonly bindings: BindingRegistry;
   readonly driver: TakoformResourceDriver;
-  readonly artifacts: ArtifactResolver;
+  readonly artifacts: TakoformArtifactReader;
   readonly clock: Clock;
   readonly randomId: () => string;
   /** Test/host override; normally aligned with the durable operation lease. */
@@ -815,7 +810,7 @@ export function createTakoformEngine(options: CreateTakoformEngineOptions): Tako
     form: InstalledTakoformForm,
     spec: JsonObject,
     tenantId: string,
-    resolver: ArtifactResolver,
+    resolver: TakoformArtifactReader,
   ): Promise<void> => {
     const requirement = form.artifactRequirement;
     if (requirement === undefined) return;
