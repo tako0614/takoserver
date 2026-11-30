@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { createEphemeralSql } from "../src/compat.ts";
+import { bytesDigest } from "../src/json.ts";
 import { createMemoryObjectStore } from "../src/objects-mem.ts";
 import { MAXIMUM_REQUEST_BODY_BYTES } from "../src/takoform/limits.ts";
 import { InMemoryTakoformResourceDriver } from "../src/takoform/memory-driver.ts";
 import type { ProvisionLanePorts } from "../src/takoform/routes.ts";
-import type { TakoformHostPrincipal } from "../src/takoform/types.ts";
+import { TakoformHostError, type TakoformHostPrincipal } from "../src/takoform/types.ts";
+import { readApplyMutation } from "../src/takoform/wire.ts";
 import { createStaticStableTestTakoformHost } from "./helpers/historical-takoform-host.ts";
 import { instrumentedBodyStream } from "./helpers/instrumented-body-stream.ts";
 
@@ -29,7 +31,7 @@ const FORM_REF = {
 const RESOURCE = `/resources/${FORM_REF.apiVersion}/${FORM_REF.kind}/example`;
 const direct: TakoformHostPrincipal = { tenantId: "tenant-a", principalId: "principal-a" };
 
-function resourceBody(): Record<string, unknown> {
+function resourceBody() {
   return {
     apiVersion: FORM_REF.apiVersion,
     kind: FORM_REF.kind,
@@ -208,4 +210,49 @@ test("a chunked body of exactly the budget is parsed and one byte more is refuse
   expect(exact.status).toBe(404);
   expect(((await exact.json()) as { error?: { code?: unknown } }).error?.code).toBe("form_unknown");
   await expectBudgetRefusal(await send(MAXIMUM_REQUEST_BODY_BYTES + 1));
+});
+
+test("Apply preserves committed bytes separately from the parsed JSON", async () => {
+  const body = { ...resourceBody(), review: { prepareDigest: FORM_REF.schemaDigest } };
+  const text = `\uFEFF${JSON.stringify(body, null, 2)}\n`;
+  const bytes = new TextEncoder().encode(text);
+  const request = new Request(`${LANE}${RESOURCE}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: chunked(bytes),
+    duplex: "half",
+  } as RequestInit);
+
+  const parsed = await readApplyMutation(request);
+  expect(parsed.rawBodyDigest).toBe(await bytesDigest(bytes));
+  expect(parsed.rawBodyText).toBe(text);
+  expect(parsed.parsedBody).toEqual(body);
+  expect(request.bodyUsed).toBe(true);
+});
+
+test("Apply uses the original body only after header and commitment decoding checks", async () => {
+  const requests = [
+    new Request(`${LANE}${RESOURCE}`, {
+      method: "PUT",
+      headers: { "content-type": "text/plain" },
+      body: "{}",
+    }),
+    new Request(`${LANE}${RESOURCE}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: new Uint8Array([0xc3, 0x28]),
+    }),
+  ];
+  for (const request of requests) {
+    await expect(readApplyMutation(request)).rejects.toBeInstanceOf(TakoformHostError);
+    expect(request.bodyUsed).toBe(false);
+  }
+
+  const malformedJson = new Request(`${LANE}${RESOURCE}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: "{",
+  });
+  await expect(readApplyMutation(malformedJson)).rejects.toBeInstanceOf(TakoformHostError);
+  expect(malformedJson.bodyUsed).toBe(true);
 });

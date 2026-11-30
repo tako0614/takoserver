@@ -73,18 +73,17 @@ import {
   type TakoformStoredResource,
 } from "./types.ts";
 import {
-  applyRequest,
   exactQuery,
   idempotencyKey,
-  importRequest,
   increment,
   jsonBody,
   mutationFingerprint,
   optionalGeneration,
   type ParsedResource,
   type ResourcePath,
+  readApplyMutation,
+  readImportMutation,
   requestBodyDigest,
-  requestBodyText,
   requiredExpectedGeneration,
   requiredQuery,
   resourceRequest,
@@ -1208,14 +1207,8 @@ export function createTakoformEngine(options: CreateTakoformEngineOptions): Tako
     },
 
     async apply(context, path): Promise<EngineResult> {
-      const rawBodyDigest = await requestBodyDigest(context.request);
+      const { rawBodyDigest, rawBodyText, parsedBody } = await readApplyMutation(context.request);
       const scopedArtifacts = memoizeArtifacts(artifacts);
-      // Read before the original stream is consumed. This is the value-free
-      // identity a sensitive runtime-input claim is fenced against: the
-      // preparation committed to one exact apply, and only the request actually
-      // executing can prove it is that one.
-      const rawBodyText = await requestBodyText(context.request);
-      const parsedBody = applyRequest(await jsonBody(context.request));
       const runtime = await runtimeRegistry(context, parsedBody.metadata.space);
       let form = exactInstalledForm(parsedBody.form.formRef, runtime.forms);
       if (!form || !samePathResource(parsedBody, path)) {
@@ -2279,9 +2272,8 @@ export function createTakoformEngine(options: CreateTakoformEngineOptions): Tako
     },
 
     async importResource(context, path): Promise<EngineResult> {
-      const rawBodyDigest = await requestBodyDigest(context.request);
+      const { rawBodyDigest, parsedBody } = await readImportMutation(context.request);
       const scopedArtifacts = memoizeArtifacts(artifacts);
-      const parsedBody = importRequest(await jsonBody(context.request));
       const runtime = await runtimeRegistry(context, parsedBody.metadata.space);
       let form = exactInstalledForm(parsedBody.form.formRef, runtime.forms);
       if (!form || !samePathResource(parsedBody, path)) {

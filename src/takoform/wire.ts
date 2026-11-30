@@ -236,21 +236,30 @@ export function parseMutationCommand(
     : { operation, parsed: importRequest(value), bodyText };
 }
 
-/**
- * The exact request body bytes, as text.
- *
- * Read from a clone so the caller can still parse the original, and decoded
- * strictly: a body that is not valid UTF-8 could not have produced the
- * commitment a runtime-input preparation was made against, and silently
- * substituting U+FFFD would make this Host claim bytes nobody sent.
- */
-export async function requestBodyText(request: Request): Promise<string> {
-  const bytes = await hostBudgetBody(request.clone());
+/** Read the Apply command and the exact body committed by runtime-input preparation. */
+export async function readApplyMutation(request: Request): Promise<{
+  readonly rawBodyDigest: `sha256:${string}`;
+  readonly rawBodyText: string;
+  readonly parsedBody: ParsedApply;
+}> {
+  const { bytes, digest: rawBodyDigest } = await mutationBodySnapshot(request);
+  // Hash and commitment text describe the same snapshot. The commitment text
+  // retains any BOM and rejects invalid UTF-8 before the original is consumed.
+  let rawBodyText: string;
   try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    rawBodyText = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
     throw new TakoformHostError();
   }
+  return { rawBodyDigest, rawBodyText, parsedBody: applyRequest(await jsonBody(request)) };
+}
+
+export async function readImportMutation(request: Request): Promise<{
+  readonly rawBodyDigest: `sha256:${string}`;
+  readonly parsedBody: ParsedImport;
+}> {
+  const rawBodyDigest = await requestBodyDigest(request);
+  return { rawBodyDigest, parsedBody: importRequest(await jsonBody(request)) };
 }
 
 export function idempotencyKey(request: Request): string {
