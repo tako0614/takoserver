@@ -18,7 +18,7 @@ import {
   writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   AUTH103_NATIVE_CATALOG_QUERY,
   AUTH103_NATIVE_CURRENT_PREDICATE,
@@ -40,17 +40,15 @@ import {
   readAuth103NativeBuildProfileDefine,
   readAuth103NativeTargetSourceProfile,
 } from "./auth103-native-source.ts";
+import {
+  finiteOriginalRead,
+  readAuth103OriginalCustodyDirectory,
+} from "./auth103-original-custody.ts";
 import { CloudflareState } from "./cloudflare-state.ts";
 import { memoByContent } from "./compile-memo.ts";
 import { RemoteD1, sqlLiteral } from "./d1.ts";
 import { buildD1MigrationImport, type D1MigrationImportArtifact } from "./d1-migration-import.ts";
-import {
-  DeployError,
-  type DeployPhase,
-  mutationError,
-  preflightError,
-  verificationError,
-} from "./errors.ts";
+import { type DeployPhase, mutationError, preflightError, verificationError } from "./errors.ts";
 import {
   canonicalSchemaShape,
   type D1SchemaState,
@@ -96,14 +94,7 @@ const dataDigest = (value: unknown) => digest(canonicalJson(value));
 const failure = "Auth103 source registration inspection is unavailable";
 const versionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
-function finiteOriginalRead<T>(read: () => T, message: string): T {
-  try {
-    return read();
-  } catch (error) {
-    if (error instanceof DeployError) throw error;
-    throw preflightError(message);
-  }
-}
+export { readAuth103OriginalCustodyDirectory };
 
 /** Finite historical file DATA only; neither reader grants custody authority. */
 export function readAuth103ExpectedScratchConfigBytes(path: string): Buffer {
@@ -800,65 +791,6 @@ export function composeAuth103NativeImportData(input: {
     install[3] +
     ";\n";
   return Object.freeze({ sql, digest: digest(sql), bytes: Buffer.byteLength(sql) });
-}
-
-function custodyDirectory(): string {
-  const requested = requireEnvironment("TAKOSERVER_AUTH103_INSTALL_CUSTODY_DIRECTORY");
-  if (
-    !isAbsolute(requested) ||
-    resolve(requested) !== requested ||
-    finiteOriginalRead(
-      () => realpathSync(requested),
-      "Auth103 custody requires its original absolute physical directory",
-    ) !== requested
-  )
-    throw preflightError("Auth103 custody requires its original absolute physical directory");
-  const stat = finiteOriginalRead(
-    () => lstatSync(requested),
-    "Auth103 custody requires an owned0700 directory",
-  );
-  if (
-    !stat.isDirectory() ||
-    stat.isSymbolicLink() ||
-    (stat.mode & 0o777) !== 0o700 ||
-    (typeof process.getuid === "function" && stat.uid !== process.getuid())
-  )
-    throw preflightError("Auth103 custody requires an owned0700 directory");
-  for (let path = requested; ; path = dirname(path)) {
-    if (existsSync(join(path, ".git")))
-      throw preflightError("Auth103 custody must stay outside Git");
-    if (path === dirname(path)) break;
-  }
-  return requested;
-}
-
-/** A read-only original custody identity. Paths themselves grant no authority. */
-export function readAuth103OriginalCustodyDirectory() {
-  const path = custodyDirectory();
-  const before = finiteOriginalRead(
-    () => lstatSync(path, { bigint: true }),
-    "Auth103 original custody directory changed during preparation",
-  );
-  const assertUnchanged = () => {
-    const current = finiteOriginalRead(
-      () => lstatSync(path, { bigint: true }),
-      "Auth103 original custody directory changed during preparation",
-    );
-    if (
-      !current.isDirectory() ||
-      current.isSymbolicLink() ||
-      current.dev !== before.dev ||
-      current.ino !== before.ino ||
-      current.mode !== before.mode ||
-      finiteOriginalRead(
-        () => realpathSync(path),
-        "Auth103 original custody directory changed during preparation",
-      ) !== path
-    )
-      throw preflightError("Auth103 original custody directory changed during preparation");
-  };
-  assertUnchanged();
-  return Object.freeze({ path, assertUnchanged });
 }
 
 function protectedMoneyLocator(name: string): string {
