@@ -410,15 +410,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // --- responses -------------------------------------------------------------
 
-export function portableResourceView<
-  T extends {
-    readonly form: {
-      readonly formRef: unknown;
-      readonly implementationDigest?: string;
-    };
-    readonly status?: { readonly observed?: JsonObject };
-  },
->(resource: T, omitObservedStatus = false): T {
+type PortableStoredResource = Omit<TakoformStoredResource, "form"> & {
+  readonly form: Omit<TakoformStoredResource["form"], "implementationDigest">;
+};
+
+export function portableResourceView(
+  resource: TakoformStoredResource,
+  omitObservedStatus?: boolean,
+): PortableStoredResource;
+export function portableResourceView(
+  resource: ParsedResource,
+  omitObservedStatus?: boolean,
+): ParsedResource;
+export function portableResourceView(
+  resource: ParsedResource & { readonly status?: { readonly observed?: JsonObject } },
+  omitObservedStatus = false,
+) {
   const copy = structuredClone(resource);
   delete (copy.form as { implementationDigest?: string }).implementationDigest;
   if (omitObservedStatus && copy.status) {
@@ -436,7 +443,7 @@ export function resourceResponse(
   return Response.json(view, { status, headers: etag(view) });
 }
 
-export function etag(resource: TakoformStoredResource): HeadersInit {
+export function etag(resource: { readonly metadata: { readonly revision: string } }): HeadersInit {
   // The ETag is the strong revision fence defined by Takoform. Cloudflare may
   // otherwise compress the JSON representation and rewrite it to W/"...",
   // which correctly makes the released provider reject the response as a
