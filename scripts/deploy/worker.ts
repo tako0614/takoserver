@@ -46,6 +46,7 @@ import {
   readMoneyUnitPolicy,
   stripeWebhookSchemaReady,
 } from "./migrations.ts";
+import { moneyUnitCutoverSchemaMatches } from "./money-schema-source.ts";
 import { runOwnerGateWithTransientOutputs } from "./owner-gate-outputs.ts";
 import {
   type CommandResult,
@@ -64,7 +65,6 @@ import { type DeployEnvironment, qualifySource, unsealDirectory } from "./qualif
 import { writeWorkerConfig } from "./realized-config.ts";
 import { runAuthorityTransition } from "./retirement.ts";
 import { readCurrentAuditedMigrationSourceArtifact } from "./schema.ts";
-import { moneyUnitCutoverSchemaMatches } from "./schema-money-unit-cutover.ts";
 import {
   activePublicJwk,
   createRemoteSigningDatabase,
