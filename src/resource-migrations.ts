@@ -2046,6 +2046,11 @@ function persistedVerificationObject(parsed: Record<string, unknown>): Migration
   };
 }
 
+function persistedExportReceipt(value: Record<string, unknown>): TransferExportReceipt {
+  exactPersistedKeys(value, ["transferRef"]);
+  return { transferRef: persistedReference(value.transferRef, 1, 8_192) };
+}
+
 function migrationExecutionProgress(value: unknown): MigrationExecutionProgress {
   if (typeof value !== "string") invalidPersistedMigration();
   const parsed = parsedObject(value);
@@ -2105,13 +2110,9 @@ function migrationExecutionProgress(value: unknown): MigrationExecutionProgress 
   if (exported !== undefined) {
     const receipt = persistedObject(exported);
     if ("phase" in receipt) {
-      exportReceipt = persistedTransferExecution(receipt, (value) => {
-        exactPersistedKeys(value, ["transferRef"]);
-        return { transferRef: persistedReference(value.transferRef, 1, 8_192) };
-      });
+      exportReceipt = persistedTransferExecution(receipt, persistedExportReceipt);
     } else {
-      exactPersistedKeys(receipt, ["transferRef"]);
-      exportReceipt = { transferRef: persistedReference(receipt.transferRef, 1, 8_192) };
+      exportReceipt = persistedExportReceipt(receipt);
     }
   }
   if (
