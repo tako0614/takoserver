@@ -25,7 +25,7 @@ import {
 import {
   moneyPost100ExpectedPreservedShape,
   moneyPost100PreservedFreshImportSegments,
-} from "./schema-money-unit-cutover.ts";
+} from "./money-schema-source.ts";
 
 /**
  * Public storage composition of the staging-only `v2-0100-money-preserved`

@@ -76,6 +76,13 @@ import {
   verifyFreshMoneyWriterEpoch,
 } from "./money-fresh-writer-epoch.ts";
 import {
+  type MoneySchemaPhase,
+  moneyPost100ExpectedPreservedShape,
+  moneyUnitCutoverExpectedShape,
+  moneyUnitCutoverSchemaMatches,
+  moneyUnitCutoverSourcePrefixDigest,
+} from "./money-schema-source.ts";
+import {
   type CommandResult,
   REPOSITORY,
   requireEnvironment,
@@ -108,13 +115,6 @@ import {
   readSealedFreshV2ArtifactMigrationArtifact,
   type SchemaReader,
 } from "./schema.ts";
-import {
-  type MoneySchemaPhase,
-  moneyPost100ExpectedPreservedShape,
-  moneyUnitCutoverExpectedShape,
-  moneyUnitCutoverSchemaMatches,
-  moneyUnitCutoverSourcePrefixDigest,
-} from "./schema-money-unit-cutover.ts";
 import type { DeployTarget } from "./target.ts";
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";

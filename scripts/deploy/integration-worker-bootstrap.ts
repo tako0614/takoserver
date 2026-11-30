@@ -60,6 +60,7 @@ import {
   type FreshMoneyWriterEpochRecord,
   verifyFreshMoneyWriterEpoch,
 } from "./money-fresh-writer-epoch.ts";
+import { moneyPost100ExpectedPreservedShape } from "./money-schema-source.ts";
 import {
   type CommandResult,
   REPOSITORY,
@@ -85,7 +86,6 @@ import {
   readAuditedMigrationArtifact,
   readCurrentAuditedMigrationSourceArtifact,
 } from "./schema.ts";
-import { moneyPost100ExpectedPreservedShape } from "./schema-money-unit-cutover.ts";
 import {
   activePublicJwk,
   createRemoteSigningDatabase,
