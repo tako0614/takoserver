@@ -20,15 +20,15 @@ import {
   V2_FORWARD_CONTAINER_OPERATION_GENERATION_INDEX_SQL,
 } from "../../src/takoform-v2/operation-generation-index.ts";
 import { applicationSchemaMatches } from "./application-schema-shape.ts";
-import { sqlLiteral } from "./d1.ts";
-import { preflightError } from "./errors.ts";
-import { readFinancial0104CanonicalMigrationSource } from "./financial0104-canonical-source.ts";
-import { canonicalSchemaShape, type MigrationArtifact } from "./migrations.ts";
 import {
   auth103SourceSchemaReady,
   compileAuth103MoneyPreservedImportShapes,
   compileAuth103NativeImportShapes,
-} from "./schema-auth103-native-source.ts";
+} from "./auth103-schema-source.ts";
+import { sqlLiteral } from "./d1.ts";
+import { preflightError } from "./errors.ts";
+import { readFinancial0104CanonicalMigrationSource } from "./financial0104-canonical-source.ts";
+import { canonicalSchemaShape, type MigrationArtifact } from "./migrations.ts";
 
 type ShapeRow = { type: string; name: string; table: string; sql: string };
 export type Financial0104Profile = "ordinary" | "money-preserved";
