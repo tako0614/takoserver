@@ -50,6 +50,18 @@ export function readMigrationArtifact(
       bytes: body.byteLength,
     };
   });
+  const { digest, bytes } = measureMigrationFiles(files);
+  return {
+    files,
+    names: files.map(({ name }) => name),
+    digest,
+    bytes,
+  };
+}
+
+function measureMigrationFiles(
+  files: readonly MigrationFile[],
+): Pick<MigrationArtifact, "digest" | "bytes"> {
   const hash = createHash("sha256");
   let bytes = 0;
   for (const file of files) {
@@ -61,11 +73,19 @@ export function readMigrationArtifact(
     hash.update(body);
     bytes += body.byteLength;
   }
+  return { digest: `sha256:${hash.digest("hex")}`, bytes };
+}
+
+export function digestMigrationFiles(files: readonly MigrationFile[]): string {
+  return measureMigrationFiles(files).digest;
+}
+
+export function createMigrationArtifact(files: readonly MigrationFile[]): MigrationArtifact {
   return {
-    files,
+    files: [...files],
     names: files.map(({ name }) => name),
-    digest: `sha256:${hash.digest("hex")}`,
-    bytes,
+    digest: digestMigrationFiles(files),
+    bytes: files.reduce((total, file) => total + file.bytes, 0),
   };
 }
 
@@ -275,6 +295,6 @@ function schemaRowDetail(row: Record<string, unknown>): string {
   return JSON.stringify({ keys: Object.keys(row).sort() });
 }
 
-function sha256(value: string | Uint8Array): string {
+export function sha256(value: string | Uint8Array): string {
   return `sha256:${createHash("sha256").update(value).digest("hex")}`;
 }
