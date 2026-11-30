@@ -7,6 +7,7 @@ import {
   prepareV2QueueConsumerAdmission,
   type V2QueueConsumerCapability,
 } from "../worker-queue-admission.ts";
+import { cancelV2QueueConsumerBatchesBeforeSend } from "../worker-queue-cancellation.ts";
 import {
   AT_LEAST_ONCE_QUEUE_FORM_URL,
   type AtLeastOnceQueueSpec,
@@ -180,45 +181,8 @@ export function createQueueConsumerForm(options: {
     if (!(await ownsV2QueueClaim(sql, claim))) return UNKNOWN;
 
     if (execution.action !== "create") {
-      // Once this UPDATE/DELETE is accepted, the send guard cannot authorize
-      // an older registered batch: the Consumer is busy in the same SQL
-      // authority. Cancel only the pre-send states under this exact Operation
-      // lease. A sent execution has no clock-based release.
-      await sql.run(
-        `UPDATE queue_v2_batch_executions SET state = 'pre_effect_refused'
-         WHERE consumer_uid = ? AND state IN ('reserved','registered')
-           AND ${V2_QUEUE_CLAIM_SQL}`,
-        [execution.resourceUid, ...v2QueueClaimParams(claim)],
-      );
-      // A previously registered batch can have claimed messages before the
-      // Host died. Its pre-send cancellation is durable, but no new delivery
-      // claim runs while this Consumer is retiring. Refund one bounded page
-      // under the *current* accepted Operation lease, so DELETE/UPDATE can
-      // drain without mistaking a never-sent attempt for a delivery. A sent
-      // or uncertain execution is deliberately excluded.
-      const refunded = await sql.run(
-        `UPDATE selfhost_queue_messages
-         SET visible_at_ms = (CAST(strftime('%s', 'now') AS INTEGER) * 1000
-              + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER)),
-             deliveries = CASE WHEN deliveries > 0 THEN deliveries - 1 ELSE 0 END,
-             lease_token = NULL, lease_expires_at_ms = NULL,
-             lease_consumer_id = NULL, lease_generation = NULL,
-             lease_max_retries = NULL, lease_retry_delay_seconds = NULL,
-             lease_dead_letter_queue_id = NULL,
-             lease_dead_letter_delivery_delay_seconds = NULL,
-             lease_dead_letter_retention_seconds = NULL
-         WHERE rowid IN (SELECT message.rowid FROM selfhost_queue_messages message
-           JOIN queue_v2_batch_executions batch
-             ON batch.queue_id = message.queue_id
-            AND batch.consumer_uid = message.lease_consumer_id
-            AND batch.consumer_generation = message.lease_generation
-            AND batch.lease_token = message.lease_token
-           WHERE batch.consumer_uid = ? AND batch.state = 'pre_effect_refused'
-           ORDER BY message.rowid LIMIT 64)
-           AND ${V2_QUEUE_CLAIM_SQL}`,
-        [execution.resourceUid, ...v2QueueClaimParams(claim)],
-      );
-      if (refunded.changes > 0) return { kind: "continue" };
+      const refunded = await cancelV2QueueConsumerBatchesBeforeSend(sql, claim);
+      if (refunded > 0) return { kind: "continue" };
     }
 
     const row = await currentCustody(sql, queueId);
