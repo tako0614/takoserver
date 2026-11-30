@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AUTH103_NATIVE_MIGRATIONS } from "../../src/auth103-native-source-contract.ts";
 import { canonicalJson } from "../../src/json.ts";
+import { readAuditedMigrationSourcePrefix100 } from "./audited-migration-source.ts";
 import { createAuth103CanonicalSourceArtifacts } from "./auth103-canonical-recipes.ts";
 import { preflightError } from "./errors.ts";
 import { type MigrationArtifact, readMigrationArtifact } from "./migrations.ts";
 import { isPostAuth103RecipeSuffix } from "./post-auth103-recipes.ts";
-import { readAuditedMigrationSourcePrefix100 } from "./schema.ts";
 
 const digest = (value: string | Uint8Array) =>
   `sha256:${createHash("sha256").update(value).digest("hex")}`;
