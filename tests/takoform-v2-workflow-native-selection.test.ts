@@ -17,7 +17,7 @@ import { DURABLE_WORKFLOW_BACKEND_ID } from "../src/takoform-v2/workflow-backend
 import { createV2WorkflowForwardRuntime } from "../src/takoform-v2/workflow-forward-runtime.ts";
 import { createV2WorkflowNativeSelection } from "../src/takoform-v2/workflow-native-selection.ts";
 import { createV2WorkflowSelectedMaterials } from "../src/takoform-v2/workflow-selected-materials.ts";
-import type { WorkflowRunIdentity } from "../src/workflow-execution.ts";
+import type { WorkflowRunIdentity } from "../src/workflow/workflow-execution.ts";
 import { migrateSqliteDatabase } from "./helpers/migrated-database.ts";
 
 const PRINCIPAL = "org:workflow-native";

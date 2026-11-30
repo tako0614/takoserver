@@ -1,8 +1,8 @@
 import type { JsonObject } from "../ports.ts";
 import type { PreparedWorkerdWorkflow } from "../selfhost-workflow-execution-host.ts";
 import { prepareWorkerdWorkflowExecution } from "../workerd-workflow-preparation.ts";
+import type { WorkflowRunIdentity } from "../workflow/workflow-execution.ts";
 import { WorkflowRuntimeError } from "../workflow-driver.ts";
-import type { WorkflowRunIdentity } from "../workflow-execution.ts";
 import type { V2WorkflowNativeSelection } from "./workflow-native-selection.ts";
 
 const unavailable = () => new WorkflowRuntimeError("host_unavailable");

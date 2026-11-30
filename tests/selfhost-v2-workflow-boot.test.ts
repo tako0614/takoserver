@@ -21,8 +21,8 @@ import {
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
-import { createWorkflowInstances } from "../src/workflow-instances.ts";
-import { createV2WorkflowResourceAuthority } from "../src/workflow-v2-resource-authority.ts";
+import { createWorkflowInstances } from "../src/workflow/workflow-instances.ts";
+import { createV2WorkflowResourceAuthority } from "../src/workflow/workflow-v2-resource-authority.ts";
 import { nativeEvidenceBinary } from "./helpers/native-evidence.ts";
 
 const TARGET = "selfhost-v2-workflow-boot-test";

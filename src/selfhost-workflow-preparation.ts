@@ -6,9 +6,9 @@ import type { JsonObject } from "./ports.ts";
 import type { PreparedWorkerdWorkflow } from "./selfhost-workflow-execution-host.ts";
 import { type HostedWorkerdRuntime, readWorkerdSelectedActiveVersion } from "./workerd-runtime.ts";
 import { prepareWorkerdWorkflowExecution } from "./workerd-workflow-preparation.ts";
+import type { WorkflowRunIdentity } from "./workflow/workflow-execution.ts";
+import { isExactWorkflowV3InterfaceRef } from "./workflow/workflow-instances.ts";
 import { WorkflowRuntimeError } from "./workflow-driver.ts";
-import type { WorkflowRunIdentity } from "./workflow-execution.ts";
-import { isExactWorkflowV3InterfaceRef } from "./workflow-instances.ts";
 
 /** Trusted Resource resolution, never instance parameters or provider desired state. */
 export interface SelfhostWorkflowTarget {

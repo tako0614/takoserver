@@ -21,7 +21,7 @@ import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { forwardTakoformCandidates } from "../src/takoform/forward-candidates.ts";
 import { selectClosedGraphWorkerd } from "../src/workerd-artifact.ts";
 import { createWorkerdRuntime } from "../src/workerd-runtime.ts";
-import { createWorkflowRuntime } from "../src/workflow-execution.ts";
+import { createWorkflowRuntime } from "../src/workflow/workflow-execution.ts";
 import { nativeEvidenceBinary } from "./helpers/native-evidence.ts";
 
 const workerd = nativeEvidenceBinary("workerd-artifact");

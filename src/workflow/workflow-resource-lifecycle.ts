@@ -1,6 +1,6 @@
-import { canonicalJson } from "./json.ts";
-import type { Sql, SqlParam, SqlStatement } from "./ports.ts";
-import { TakoformHostError, type TakoformV1Alpha3FormRef } from "./takoform/types.ts";
+import { canonicalJson } from "../json.ts";
+import type { Sql, SqlParam, SqlStatement } from "../ports.ts";
+import { TakoformHostError, type TakoformV1Alpha3FormRef } from "../takoform/types.ts";
 
 /**
  * The exact, unpublished joint Actor+Workflow source selection, not the

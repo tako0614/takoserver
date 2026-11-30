@@ -17,7 +17,7 @@ import {
   WORKER_ENDPOINT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "../src/takoform-v2/forms/worker-specs.ts";
-import { DURABLE_WORKFLOW_FORM_URL } from "../src/workflow-v2-resource-authority.ts";
+import { DURABLE_WORKFLOW_FORM_URL } from "../src/workflow/workflow-v2-resource-authority.ts";
 
 test("the Console asks about exactly the Forms the Host implements", () => {
   const offered = KNOWN_FORM_GROUPS.flatMap((group) => [...group.forms]);

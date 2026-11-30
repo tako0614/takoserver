@@ -21,7 +21,7 @@ import {
   workflowDeletionPurgeStatements,
   workflowDeletionReadyFence,
   workflowResourceLiveSql,
-} from "../workflow-resource-lifecycle.ts";
+} from "../workflow/workflow-resource-lifecycle.ts";
 import {
   type AcceptedAuthoritySummary,
   assertAcceptedAuthorityRecord,

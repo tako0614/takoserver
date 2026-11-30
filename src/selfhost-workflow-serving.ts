@@ -25,7 +25,10 @@ import type {
   WorkerdWorkflowForwardBinding,
   WorkerdWorkflowForwardSocket,
 } from "./workerd-runtime.ts";
-import { isExactWorkflowV3InterfaceRef, WorkflowInstanceError } from "./workflow-instances.ts";
+import {
+  isExactWorkflowV3InterfaceRef,
+  WorkflowInstanceError,
+} from "./workflow/workflow-instances.ts";
 
 const MAX_BROKERS = 128;
 const SCRIPT = /^[a-z0-9][a-z0-9_-]{0,127}$/u;

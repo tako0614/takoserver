@@ -20,9 +20,9 @@ import { forwardTakoformCandidates } from "../src/takoform/forward-candidates.ts
 import { createTakoformStore } from "../src/takoform/store.ts";
 import type { InstalledTakoformForm } from "../src/takoform/types.ts";
 import type { WorkerdWorkflowForwardBinding } from "../src/workerd-runtime.ts";
-import { createWorkflowInstances } from "../src/workflow-instances.ts";
+import { createWorkflowInstances } from "../src/workflow/workflow-instances.ts";
+import { createWorkflowResourceDeletionContribution } from "../src/workflow/workflow-resource-lifecycle.ts";
 import { createWorkflowResourceGraphReader } from "../src/workflow-resource-graph.ts";
-import { createWorkflowResourceDeletionContribution } from "../src/workflow-resource-lifecycle.ts";
 import { migrateSqliteDatabase } from "./helpers/migrated-database.ts";
 import { mkdtempForSockets } from "./helpers/socket-temp-root.ts";
 

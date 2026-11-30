@@ -21,19 +21,6 @@ export type {
 export { SqlError } from "./ports.ts";
 
 export type {
-  WorkflowApplicationOutcome,
-  WorkflowDriver,
-  WorkflowStepError,
-} from "./workflow-driver.ts";
-export {
-  isWorkflowCallInputError,
-  isWorkflowCallInputTypeError,
-  isWorkflowRuntimeError,
-  isWorkflowStepError,
-  WorkflowCallInputError,
-  WorkflowRuntimeError,
-} from "./workflow-driver.ts";
-export type {
   WorkflowExecutionHost,
   WorkflowPausedSession,
   WorkflowRunIdentity,
@@ -41,8 +28,8 @@ export type {
   WorkflowRuntime,
   WorkflowRuntimeOptions,
   WorkflowStopReason,
-} from "./workflow-execution.ts";
-export { createWorkflowRuntime } from "./workflow-execution.ts";
+} from "./workflow/workflow-execution.ts";
+export { createWorkflowRuntime } from "./workflow/workflow-execution.ts";
 export type {
   WorkflowCreateInput,
   WorkflowCreateResult,
@@ -56,9 +43,22 @@ export type {
   WorkflowInstances,
   WorkflowScope,
   WorkflowSweepOptions,
-} from "./workflow-instances.ts";
-export { WorkflowInstanceError } from "./workflow-instances.ts";
+} from "./workflow/workflow-instances.ts";
+export { WorkflowInstanceError } from "./workflow/workflow-instances.ts";
 export {
   createV2WorkflowResourceAuthority,
   type V2WorkflowResourceAuthority,
-} from "./workflow-v2-resource-authority.ts";
+} from "./workflow/workflow-v2-resource-authority.ts";
+export type {
+  WorkflowApplicationOutcome,
+  WorkflowDriver,
+  WorkflowStepError,
+} from "./workflow-driver.ts";
+export {
+  isWorkflowCallInputError,
+  isWorkflowCallInputTypeError,
+  isWorkflowRuntimeError,
+  isWorkflowStepError,
+  WorkflowCallInputError,
+  WorkflowRuntimeError,
+} from "./workflow-driver.ts";

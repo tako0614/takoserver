@@ -7,6 +7,12 @@ import {
   type WorkerdExecutionRegistration,
   type WorkerdExecutionServiceGateway,
 } from "./workerd-execution-guard.ts";
+import type {
+  WorkflowApplicationOutcome,
+  WorkflowDriver,
+  WorkflowExecutionHost,
+  WorkflowRunIdentity,
+} from "./workflow/workflow-execution.ts";
 import {
   encodeDocument,
   inputIdentifier,
@@ -14,12 +20,6 @@ import {
   parseDocument,
   plainInputRecord,
 } from "./workflow-data.ts";
-import type {
-  WorkflowApplicationOutcome,
-  WorkflowDriver,
-  WorkflowExecutionHost,
-  WorkflowRunIdentity,
-} from "./workflow-execution.ts";
 import {
   createWorkflowTransportJournal,
   type WorkflowTransportJournal,

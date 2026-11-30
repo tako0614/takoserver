@@ -18,9 +18,9 @@ import { MODULE_WORKER_FORM_URL } from "../src/takoform-v2/forms/worker-specs.ts
 import { createTakoformV2Host } from "../src/takoform-v2/host.ts";
 import type { V2Form } from "../src/takoform-v2/types.ts";
 import { createDurableWorkflowForm } from "../src/takoform-v2/workflow-backend.ts";
+import { createWorkflowRuntime } from "../src/workflow/workflow-execution.ts";
+import { createV2WorkflowResourceAuthority } from "../src/workflow/workflow-v2-resource-authority.ts";
 import { executeWorkflowClass, type WorkflowClassStep } from "../src/workflow-class-execution.ts";
-import { createWorkflowRuntime } from "../src/workflow-execution.ts";
-import { createV2WorkflowResourceAuthority } from "../src/workflow-v2-resource-authority.ts";
 
 const TARGET = "selfhost-workflow-test";
 const START = Date.now();

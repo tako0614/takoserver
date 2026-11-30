@@ -13,7 +13,7 @@ import {
 import { createV2WorkflowForwardBoot } from "../src/takoform-v2/workflow-binding-boot.ts";
 import { projectV2WorkflowForward } from "../src/takoform-v2/workflow-binding-projection.ts";
 import type { WorkerdWorkflowForwardPublication } from "../src/workerd-runtime.ts";
-import type { WorkflowRuntime } from "../src/workflow-execution.ts";
+import type { WorkflowRuntime } from "../src/workflow/workflow-execution.ts";
 import { mkdtempForSockets } from "./helpers/socket-temp-root.ts";
 
 const OPERATION = "01234567-89ab-4cde-8f01-23456789abcd";

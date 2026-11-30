@@ -3,8 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { JsonObject } from "../src/ports.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
+import { createWorkflowRuntime, type WorkflowDriver } from "../src/workflow/workflow-execution.ts";
 import { executeWorkflowClass, type WorkflowClassStep } from "../src/workflow-class-execution.ts";
-import { createWorkflowRuntime, type WorkflowDriver } from "../src/workflow-execution.ts";
 
 const START = Date.UTC(2026, 0, 1);
 const SCOPE = { tenantId: "tenant", workflowResourceUid: "workflow" };

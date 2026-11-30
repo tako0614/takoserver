@@ -84,9 +84,18 @@ trusted preparation target. A caller-provided boolean or callback is not an
 alternative authority. No serving entrypoint connects the factual reader to
 execution, and Workflow/Actor support remain false.
 
+## Source ownership
+
+[`src/workflow/`](../src/workflow/) owns instance persistence, Resource lifecycle
+and v2 Resource authority, and the execution coordinator. The existing
+`workflow-runtime` package entrypoints expose that domain without owning its
+state. Self-host composition selects and wires the qualified runtime, while
+`src/takoform-v2/` keeps the Host protocol adapters. This layout does not
+activate Workflow support or change its selected contract.
+
 ## One persistence module
 
-[`src/workflow-instances.ts`](../src/workflow-instances.ts) owns instance
+[`src/workflow/workflow-instances.ts`](../src/workflow/workflow-instances.ts) owns instance
 identity, status, event retention and expiry behind the existing atomic `Sql`
 port. The self-host SQLite adapter and a managed provider's private SQL adapter
 can use the same implementation. A separate database file per workflow would

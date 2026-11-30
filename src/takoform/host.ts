@@ -2,7 +2,7 @@ import type { Clock, ObjectStoreAccess, Sql } from "../ports.ts";
 import {
   requireWorkflowResourceDeletionContribution,
   type WorkflowResourceDeletionContribution,
-} from "../workflow-resource-lifecycle.ts";
+} from "../workflow/workflow-resource-lifecycle.ts";
 import { createTakoformArtifacts, type TakoformArtifactTransport } from "./artifacts/transport.ts";
 import { installedBindings } from "./bindings.ts";
 import { createTakoformEngine } from "./engine.ts";

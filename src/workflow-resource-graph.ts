@@ -20,7 +20,7 @@ import type {
   WorkflowResourceGraph,
   WorkflowResourceGraphReader,
 } from "./worker-class-runtime-port.ts";
-import { isSelectedWorkflowResourceFormRef } from "./workflow-resource-lifecycle.ts";
+import { isSelectedWorkflowResourceFormRef } from "./workflow/workflow-resource-lifecycle.ts";
 
 /** Preserve the original domain import path without defining a second graph. */
 export type {

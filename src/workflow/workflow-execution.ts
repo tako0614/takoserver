@@ -1,5 +1,5 @@
-import type { TakoformInterfaceRef } from "./interface-ref.ts";
-import type { Clock, JsonObject, Row, Sql, SqlParam } from "./ports.ts";
+import type { TakoformInterfaceRef } from "../interface-ref.ts";
+import type { Clock, JsonObject, Row, Sql, SqlParam } from "../ports.ts";
 import {
   addDuration,
   encodeDocument,
@@ -9,7 +9,7 @@ import {
   nullableString,
   parseDocument,
   rowValue,
-} from "./workflow-data.ts";
+} from "../workflow-data.ts";
 import {
   isWorkflowCallInputError,
   isWorkflowRuntimeError,
@@ -18,7 +18,7 @@ import {
   type WorkflowDriver,
   WorkflowRuntimeError,
   WorkflowStepError,
-} from "./workflow-driver.ts";
+} from "../workflow-driver.ts";
 import {
   createWorkflowInstances,
   isExactWorkflowV3InterfaceRef,
@@ -46,7 +46,7 @@ export {
   type WorkflowDriver,
   WorkflowRuntimeError,
   WorkflowStepError,
-} from "./workflow-driver.ts";
+} from "../workflow-driver.ts";
 
 /**
  * Private isolation protocol, NOT the JavaScript Binding/callee API.

@@ -9,11 +9,14 @@ import type { TakoformHostAuthority } from "../src/takoform/host-authority.ts";
 import { InMemoryTakoformResourceDriver } from "../src/takoform/memory-driver.ts";
 import { createTakoformStore } from "../src/takoform/store.ts";
 import type { InstalledTakoformForm, TakoformHost } from "../src/takoform/types.ts";
-import { createWorkflowRuntime, type WorkflowExecutionHost } from "../src/workflow-execution.ts";
+import {
+  createWorkflowRuntime,
+  type WorkflowExecutionHost,
+} from "../src/workflow/workflow-execution.ts";
 import {
   createWorkflowResourceDeletionContribution,
   type WorkflowResourceDeletionContribution,
-} from "../src/workflow-resource-lifecycle.ts";
+} from "../src/workflow/workflow-resource-lifecycle.ts";
 
 const LANE = "/apis/forms.takoform.com/v1";
 const START = Date.UTC(2026, 9, 3);

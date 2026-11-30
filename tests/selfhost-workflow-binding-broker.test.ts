@@ -6,8 +6,8 @@ import { join } from "node:path";
 import type { Sql } from "../src/ports.ts";
 import { openSelfhostWorkflowBindingBroker } from "../src/selfhost-workflow-binding-broker.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
+import { createWorkflowInstances } from "../src/workflow/workflow-instances.ts";
 import { WorkflowRuntimeError } from "../src/workflow-driver.ts";
-import { createWorkflowInstances } from "../src/workflow-instances.ts";
 import { migrateSqliteDatabase } from "./helpers/migrated-database.ts";
 
 const ROUTE = "http://workflow.invalid/__takoserver/workflow-binding/v1/";

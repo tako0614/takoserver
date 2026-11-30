@@ -1,9 +1,9 @@
 import { canonicalJson } from "../json.ts";
 import type { JsonObject, Sql } from "../ports.ts";
 import type { WorkerModuleSemanticInspector } from "../worker-module-inspection-contract.ts";
+import type { WorkflowRunIdentity } from "../workflow/workflow-execution.ts";
+import type { WorkflowScope } from "../workflow/workflow-instances.ts";
 import { WorkflowRuntimeError } from "../workflow-driver.ts";
-import type { WorkflowRunIdentity } from "../workflow-execution.ts";
-import type { WorkflowScope } from "../workflow-instances.ts";
 import { DURABLE_WORKFLOW_FORM_URL, parseDurableWorkflowSpec } from "./forms/durable-workflow.ts";
 import { MODULE_WORKER_FORM_URL } from "./forms/worker-specs.ts";
 import type {
