@@ -234,6 +234,7 @@ test("reads a resolver-produced array relation through its concrete pointer", as
     desiredSchema: {},
     operations: [],
   };
+  const targetFormKey = formKey(TARGET_FORM_REF);
   const resolved = await resolveRelations({
     tenantId: TENANT_ID,
     space: SPACE,
@@ -266,7 +267,7 @@ test("reads a resolver-produced array relation through its concrete pointer", as
       },
     },
     spec: source.spec,
-    forms: new Map([[formKey(TARGET_FORM_REF), targetForm]]),
+    forms: { get: (key) => (key === targetFormKey ? targetForm : undefined) },
     bindings: new Map(),
     store: f.store,
   });

@@ -1,7 +1,6 @@
 import { canonicalDigest, canonicalJson } from "../json.ts";
 import type { JsonObject, JsonValue } from "../ports.ts";
 import { type BindingRegistry, bindingKey } from "./bindings.ts";
-import type { FormRegistry } from "./forms.ts";
 import type {
   InstalledTakoformForm,
   TakoformBindingRef,
@@ -11,6 +10,8 @@ import type {
   TakoformV1Alpha3FormRef,
 } from "./types.ts";
 import { crossResourcePrecondition, TakoformHostError } from "./types.ts";
+
+type RelationFormLookup = Pick<ReadonlyMap<string, InstalledTakoformForm>, "get">;
 
 /** The relation reader owns only the store operations used to check live pins. */
 interface RelationResourceAddress {
@@ -181,7 +182,7 @@ export async function resolveRelations(input: {
   readonly space: string;
   readonly form: InstalledTakoformForm;
   readonly spec: JsonObject;
-  readonly forms: FormRegistry;
+  readonly forms: RelationFormLookup;
   readonly bindings: BindingRegistry;
   readonly store: Pick<RelationStoreRead, "readResource">;
 }): Promise<readonly TakoformStoredRelation[]> {
@@ -376,7 +377,7 @@ export async function validateDeclaredConstraints(input: {
   readonly form: InstalledTakoformForm;
   readonly spec: JsonObject;
   readonly relations: readonly TakoformStoredRelation[];
-  readonly forms: FormRegistry;
+  readonly forms: RelationFormLookup;
   /** Review checks relation- and live-state-dependent mechanisms without reserving their claims. */
   readonly reviewPhaseOnly?: boolean;
   readonly store: Pick<
@@ -616,7 +617,7 @@ async function validateSameResolvedTargetConstraint(
   input: {
     readonly tenantId: string;
     readonly space: string;
-    readonly forms: FormRegistry;
+    readonly forms: RelationFormLookup;
     readonly relations: readonly TakoformStoredRelation[];
     readonly store: Pick<RelationStoreRead, "readResource" | "readRelations">;
   },
