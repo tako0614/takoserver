@@ -16,8 +16,14 @@
 
 import { ACTOR_ABI_INTERFACE_REFS, parseActorAbiRef } from "./actor-abi-ref.ts";
 import { inspectActorClassV2Candidate } from "./actor-class-candidate-inspection.ts";
+import type {
+  ActorClassInspection,
+  ActorClassConstructor as ActorConstructor,
+  ActorClassHandler as Handler,
+} from "./actor-class-inspection-contract.ts";
 import { ActorRuntimeError, isActorRuntimeError } from "./actor-runtime-error.ts";
 
+export type { ActorClassInspection } from "./actor-class-inspection-contract.ts";
 export type { ActorRuntimeErrorCode } from "./actor-runtime-error.ts";
 export { ActorRuntimeError, isActorRuntimeError } from "./actor-runtime-error.ts";
 
@@ -201,22 +207,6 @@ export interface ActorInstance {
 }
 
 type HandlerName = "fetch" | "alarm" | "socketMessage" | "socketClose";
-type Handler = (...args: never[]) => unknown;
-type ActorConstructor = new (...args: never[]) => object;
-
-export interface ActorClassInspection {
-  readonly exportName: string;
-  readonly constructor: ActorConstructor;
-  readonly prototype: object;
-  readonly handlers: Readonly<{
-    readonly fetch: Handler;
-    readonly alarm: Handler;
-    readonly socketMessage: Handler;
-    readonly socketClose: Handler;
-    readonly socketError?: Handler;
-    readonly start?: Handler;
-  }>;
-}
 
 /** Internal executable profile, selected only by a complete publisher InterfaceRef. */
 export interface ActorAbiProfile {

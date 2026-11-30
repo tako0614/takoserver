@@ -1,7 +1,5 @@
-import type { ActorClassInspection } from "./actor-class-execution.ts";
+import type { ActorClassHandler, ActorClassInspection } from "./actor-class-inspection-contract.ts";
 import { ActorRuntimeError } from "./actor-runtime-error.ts";
-
-type ActorClassHandler = (...args: never[]) => unknown;
 
 export type ActorClassInspectionV2Candidate = Omit<ActorClassInspection, "handlers"> & {
   readonly handlers: ActorClassInspection["handlers"] & {
