@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import type { Clock, Sql } from "./ports.ts";
-import type { SelfhostV2WorkflowBootPort } from "./selfhost-v2-worker-composition.ts";
+import type { SelfhostV2WorkflowBootPort } from "./selfhost/boot-ports.ts";
 import { createSelfhostV2WorkflowComposition } from "./selfhost-v2-workflow-composition.ts";
 import { createV2WorkflowBindingAuthority } from "./takoform-v2/workflow-binding-authority.ts";
 import { createV2WorkflowForwardBoot } from "./takoform-v2/workflow-binding-boot.ts";

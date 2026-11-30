@@ -333,6 +333,13 @@ const LAYERS: readonly Layer[] = [
     may: ["core", "adapter", "app", "v2-form", "v2-actor-binding-authority"],
   },
   {
+    // Type-only Host boot handshake; neither the native boots nor due passes
+    // need to depend on the full Worker factory's source graph.
+    name: "v2-selfhost-boot-ports",
+    match: /^src\/selfhost\/boot-ports\.ts$/u,
+    may: ["core", "adapter", "v2-application", "v2-form", "v2-runtime", "v2-private"],
+  },
+  {
     // Exact app boot joins accepted SQL, the physical Actor owner, and the
     // portable composition port; generic app/Form/native layers stay unchanged.
     name: "v2-selfhost-actor-boot",
@@ -344,7 +351,7 @@ const LAYERS: readonly Layer[] = [
       "v2-actor-forward-runtime",
       "v2-actor-physical-backend",
       "v2-actor-graph-authority",
-      "v2-selfhost-composition",
+      "v2-selfhost-boot-ports",
     ],
   },
   {
@@ -356,7 +363,7 @@ const LAYERS: readonly Layer[] = [
       "core",
       "app",
       "domain",
-      "v2-selfhost-composition",
+      "v2-selfhost-boot-ports",
       "v2-selfhost-workflow-composition",
       "v2-workflow-binding-authority",
       "v2-workflow-binding-boot",
@@ -373,7 +380,7 @@ const LAYERS: readonly Layer[] = [
       "v2-selfhost-actor-boot",
       "v2-selfhost-workflow-boot",
       "v2-actor-graph-authority",
-      "v2-selfhost-composition",
+      "v2-selfhost-boot-ports",
       "v2-runtime",
     ],
   },
@@ -481,6 +488,7 @@ const LAYERS: readonly Layer[] = [
       "v2-code-validation",
       "v2-selfhost-queue-worker-capability",
       "v2-selfhost-scheduled-composition",
+      "v2-selfhost-boot-ports",
       "v2-queue-manager",
       "v2-service-binding-authority",
     ],
@@ -1238,10 +1246,10 @@ for (const path of walk("src")) {
         readFileSync(path, "utf8"),
       );
     const exactWorkflowRunPortTypeEdge =
-      path === "src/selfhost-v2-worker-composition.ts" &&
+      path === "src/selfhost/boot-ports.ts" &&
       target === "src/workflow-execution.ts" &&
       localImportsOf(path).filter((candidate) => candidate === target).length === 1 &&
-      /^import\s+type\s+\{\s*WorkflowRuntime\s*\}\s+from\s+["']\.\/workflow-execution\.ts["'];$/mu.test(
+      /^import\s+type\s+\{\s*WorkflowRuntime\s*\}\s+from\s+["']\.\.\/workflow-execution\.ts["'];$/mu.test(
         readFileSync(path, "utf8"),
       );
     // This Host-only Linux adapter reuses one pure policy decision. Other

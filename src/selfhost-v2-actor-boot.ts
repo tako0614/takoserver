@@ -1,10 +1,10 @@
 import type { Sql } from "./ports.ts";
+import type { SelfhostV2ActorBootPort } from "./selfhost/boot-ports.ts";
 import type { createSelfhostActorExecutionHost } from "./selfhost-actor-execution-host.ts";
 import type {
   ActorGraphAuthority,
   ActorIncarnationRetirement,
 } from "./selfhost-actor-graph-authority.ts";
-import type { SelfhostV2ActorBootPort } from "./selfhost-v2-worker-composition.ts";
 import { createV2ActorBindingAuthority } from "./takoform-v2/actor-binding-authority.ts";
 import { createV2ActorForwardBoot } from "./takoform-v2/actor-forward-runtime.ts";
 import {

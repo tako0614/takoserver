@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Clock, Sql } from "./ports.ts";
+import type { SelfhostV2DuePollPort } from "./selfhost/boot-ports.ts";
 import { createSelfhostActorExecutionHost } from "./selfhost-actor-execution-host.ts";
 import type { SelfhostEntryShutdown } from "./selfhost-entry-shutdown.ts";
 import {
@@ -11,7 +12,6 @@ import {
   selfhostWorkflowSocketDiagnostic,
 } from "./selfhost-socket-layout.ts";
 import { createSelfhostV2ActorBoot } from "./selfhost-v2-actor-boot.ts";
-import type { createSelfhostV2WorkerComposition } from "./selfhost-v2-worker-composition.ts";
 import { createSelfhostV2WorkflowBoot } from "./selfhost-v2-workflow-boot.ts";
 import { parseStrictJson } from "./strict-json.ts";
 import { createV2ActorNamespaceGraphAuthority } from "./takoform-v2/actor-namespace-graph-authority.ts";
@@ -229,7 +229,7 @@ export function createSelfhostV2RuntimeBoot(options: {
 /** One tracked Cron pass, independent of settlement and other delivery lanes. */
 export function startSelfhostV2ScheduledDuePass(
   shutdown: Pick<SelfhostEntryShutdown, "startInterval">,
-  workers: Pick<ReturnType<typeof createSelfhostV2WorkerComposition>, "pollScheduledDue">,
+  workers: Pick<SelfhostV2DuePollPort, "pollScheduledDue">,
   onFailure: (name: string, cause?: unknown) => void,
 ): void {
   shutdown.startInterval(
@@ -245,7 +245,7 @@ export function startSelfhostV2ScheduledDuePass(
 /** One tracked named pass, independent of legacy settlement and Queue work. */
 export function startSelfhostV2WorkflowDuePass(
   shutdown: Pick<SelfhostEntryShutdown, "startInterval">,
-  workers: Pick<ReturnType<typeof createSelfhostV2WorkerComposition>, "pollWorkflowDue">,
+  workers: Pick<SelfhostV2DuePollPort, "pollWorkflowDue">,
   onFailure: (name: string, cause?: unknown) => void,
 ): void {
   shutdown.startInterval(
