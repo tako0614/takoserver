@@ -15,6 +15,40 @@ import {
 const MAXIMUM_SWEEP_LIMIT = 64;
 const CANDIDATE_QUARANTINE_MILLISECONDS = 60 * 60_000;
 
+// Evidence counts every missing hold. The repair scan adds the lease and
+// object availability checks before attempting to restore one.
+const MISSING_HOLD_ROWS = `SELECT DISTINCT root.tenant_id, member.blob_digest
+  FROM tf_artifact_roots AS root
+  JOIN tf_artifact_manifest_members AS member
+    ON member.manifest_digest = root.digest
+  LEFT JOIN tf_artifact_holds AS hold
+    ON hold.tenant_id = root.tenant_id
+   AND hold.digest = member.blob_digest
+   AND hold.kind = 'blob'
+  WHERE root.state = 'active'
+    AND root.target_kind = 'manifest'
+    AND root.root_kind IN ('upload', 'replay', 'resource', 'deployment')
+    AND hold.digest IS NULL`;
+
+const STALE_HOLD_ROWS = `FROM tf_artifact_holds AS hold
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM tf_artifact_roots AS root
+    WHERE root.tenant_id = hold.tenant_id AND root.state = 'active'
+      AND (
+        (hold.kind = 'manifest' AND root.target_kind = 'manifest'
+          AND root.digest = hold.digest) OR
+        (hold.kind = 'blob' AND (
+          (root.target_kind = 'blob' AND root.digest = hold.digest) OR
+          (root.target_kind = 'manifest' AND EXISTS (
+            SELECT 1 FROM tf_artifact_manifest_members AS member
+            WHERE member.manifest_digest = root.digest
+              AND member.blob_digest = hold.digest
+          ))
+        ))
+      )
+  )`;
+
 export interface ArtifactCandidateEvidence {
   readonly kind: "manifest" | "blob";
   readonly digest: string;
@@ -181,18 +215,7 @@ export function createTakoformArtifactReconciler(
     while (existing.length < limit) {
       const rows = await sql.query(
         `WITH missing AS (
-           SELECT DISTINCT root.tenant_id, member.blob_digest
-           FROM tf_artifact_roots AS root
-           JOIN tf_artifact_manifest_members AS member
-             ON member.manifest_digest = root.digest
-           LEFT JOIN tf_artifact_holds AS hold
-             ON hold.tenant_id = root.tenant_id
-            AND hold.digest = member.blob_digest
-            AND hold.kind = 'blob'
-           WHERE root.state = 'active'
-             AND root.target_kind = 'manifest'
-             AND root.root_kind IN ('upload', 'replay', 'resource', 'deployment')
-             AND hold.digest IS NULL
+           ${MISSING_HOLD_ROWS}
              AND NOT EXISTS (
                SELECT 1 FROM tf_artifact_blob_io_leases AS lease
                WHERE lease.digest = member.blob_digest AND lease.state <> 'available'
@@ -219,22 +242,7 @@ export function createTakoformArtifactReconciler(
   };
 
   const missingHoldCount = async (): Promise<number> => {
-    const rows = await sql.query(
-      `SELECT COUNT(*) AS total FROM (
-         SELECT DISTINCT root.tenant_id, member.blob_digest
-         FROM tf_artifact_roots AS root
-         JOIN tf_artifact_manifest_members AS member
-           ON member.manifest_digest = root.digest
-         LEFT JOIN tf_artifact_holds AS hold
-           ON hold.tenant_id = root.tenant_id
-          AND hold.digest = member.blob_digest
-          AND hold.kind = 'blob'
-         WHERE root.state = 'active'
-           AND root.target_kind = 'manifest'
-           AND root.root_kind IN ('upload', 'replay', 'resource', 'deployment')
-           AND hold.digest IS NULL
-       )`,
-    );
+    const rows = await sql.query(`SELECT COUNT(*) AS total FROM (${MISSING_HOLD_ROWS})`);
     return numberColumn(rows[0], "total");
   };
 
@@ -251,24 +259,7 @@ export function createTakoformArtifactReconciler(
   const staleHolds = async (limit: number): Promise<readonly HeldDigest[]> => {
     const rows = await sql.query(
       `SELECT hold.tenant_id, hold.digest, hold.kind
-       FROM tf_artifact_holds AS hold
-       WHERE NOT EXISTS (
-         SELECT 1
-         FROM tf_artifact_roots AS root
-         WHERE root.tenant_id = hold.tenant_id AND root.state = 'active'
-           AND (
-             (hold.kind = 'manifest' AND root.target_kind = 'manifest'
-               AND root.digest = hold.digest) OR
-             (hold.kind = 'blob' AND (
-               (root.target_kind = 'blob' AND root.digest = hold.digest) OR
-               (root.target_kind = 'manifest' AND EXISTS (
-                 SELECT 1 FROM tf_artifact_manifest_members AS member
-                 WHERE member.manifest_digest = root.digest
-                   AND member.blob_digest = hold.digest
-               ))
-             ))
-           )
-       )
+       ${STALE_HOLD_ROWS}
        ORDER BY hold.tenant_id, hold.kind, hold.digest
        LIMIT ?`,
       [limit],
@@ -281,27 +272,7 @@ export function createTakoformArtifactReconciler(
   };
 
   const staleHoldCount = async (): Promise<number> => {
-    const rows = await sql.query(
-      `SELECT COUNT(*) AS total
-       FROM tf_artifact_holds AS hold
-       WHERE NOT EXISTS (
-         SELECT 1
-         FROM tf_artifact_roots AS root
-         WHERE root.tenant_id = hold.tenant_id AND root.state = 'active'
-           AND (
-             (hold.kind = 'manifest' AND root.target_kind = 'manifest'
-               AND root.digest = hold.digest) OR
-             (hold.kind = 'blob' AND (
-               (root.target_kind = 'blob' AND root.digest = hold.digest) OR
-               (root.target_kind = 'manifest' AND EXISTS (
-                 SELECT 1 FROM tf_artifact_manifest_members AS member
-                 WHERE member.manifest_digest = root.digest
-                   AND member.blob_digest = hold.digest
-               ))
-             ))
-           )
-       )`,
-    );
+    const rows = await sql.query(`SELECT COUNT(*) AS total ${STALE_HOLD_ROWS}`);
     return numberColumn(rows[0], "total");
   };
 
