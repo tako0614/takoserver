@@ -617,6 +617,11 @@ const LAYERS: readonly Layer[] = [
   },
   {
     name: "app",
+    match: /^src\/app-retained-host\.ts$/u,
+    may: ["app", "domain", "routes"],
+  },
+  {
+    name: "app",
     // `payment-setup` builds the shape the routes layer asks for, which makes
     // it composition rather than domain: it is allowed to know both halves.
     match:
