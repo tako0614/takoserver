@@ -98,6 +98,7 @@ import { createSelfhostEntryProcessShutdown } from "./selfhost-entry-process-shu
 import {
   closeSelfhostEntryOwnedResources,
   describeBackgroundFailure,
+  type SelfhostEntryOwnedResourceOptions,
 } from "./selfhost-entry-shutdown.ts";
 import {
   createSelfhostBunFetchHandler,
@@ -1479,26 +1480,30 @@ const completeV2WorkerForms =
   v2PrivatePlaneBoot.queueProducer !== undefined &&
   v2WorkerComposition.queueCapability !== undefined &&
   ownersRestored;
+const ownedResourceCloseActions = {
+  workerdShutdown: () => workerd.shutdown(),
+  v2WorkerSuspend: async () => {
+    await v2WorkerComposition.closeScheduledHost();
+    await v2QueueScheduler?.close();
+    await v2WorkerComposition.closeWorkflowHost();
+    await v2RuntimeBoot?.closeActor();
+    await v2WorkerComposition.suspendOwnersRetainingCustody();
+    await v2QueueComposition?.close();
+  },
+  actorClose: async () => {
+    await actorRuntime?.close();
+  },
+  dataPlanesStop: async () => {
+    await dataPlanes?.stop(false);
+  },
+  controlDatabaseClose: () => controlDatabase.close(),
+} satisfies Omit<SelfhostEntryOwnedResourceOptions, "mayCloseDependents" | "onFailure">;
+
 async function closeBeforePublicIngress(): Promise<void> {
   await selfhostV2WorkerEndpointBoot?.close(true);
   const closed = await closeSelfhostEntryOwnedResources({
-    workerdShutdown: () => workerd.shutdown(),
+    ...ownedResourceCloseActions,
     mayCloseDependents: () => true,
-    v2WorkerSuspend: async () => {
-      await v2WorkerComposition.closeScheduledHost();
-      await v2QueueScheduler?.close();
-      await v2WorkerComposition.closeWorkflowHost();
-      await v2RuntimeBoot?.closeActor();
-      await v2WorkerComposition.suspendOwnersRetainingCustody();
-      await v2QueueComposition?.close();
-    },
-    actorClose: async () => {
-      await actorRuntime?.close();
-    },
-    dataPlanesStop: async () => {
-      await dataPlanes?.stop(false);
-    },
-    controlDatabaseClose: () => controlDatabase.close(),
     onFailure: (stage) => {
       process.stderr.write(`self-host startup cleanup failed at ${stage}\n`);
     },
@@ -1721,23 +1726,8 @@ const handleContainerAndWorkerdShutdown = createSelfhostContainerSignalHandler(
     // the public WorkerdSupervisor port remains unchanged for runtime clients.
     shutdownClean =
       (await closeSelfhostEntryOwnedResources({
-        workerdShutdown: () => workerd.shutdown(),
+        ...ownedResourceCloseActions,
         mayCloseDependents: () => shutdownClean,
-        v2WorkerSuspend: async () => {
-          await v2WorkerComposition.closeScheduledHost();
-          await v2QueueScheduler?.close();
-          await v2WorkerComposition.closeWorkflowHost();
-          await v2RuntimeBoot?.closeActor();
-          await v2WorkerComposition.suspendOwnersRetainingCustody();
-          await v2QueueComposition?.close();
-        },
-        actorClose: async () => {
-          await actorRuntime?.close();
-        },
-        dataPlanesStop: async () => {
-          await dataPlanes?.stop(false);
-        },
-        controlDatabaseClose: () => controlDatabase.close(),
         onFailure: (stage) => {
           shutdownClean = false;
           process.stderr.write(`self-host shutdown failed at ${stage}\n`);
