@@ -1,6 +1,6 @@
 import type { TakoformV1Alpha3FormRef } from "../form-ref.ts";
 import { canonicalJson, isSha256Digest } from "../json.ts";
-import type { TakoformAuthorityFence, TakoformAuthorityGrant } from "./host-authority.ts";
+import type { TakoformAuthorityFence, TakoformAuthorityGrant } from "./authority-fence.ts";
 
 /** Closed identity for the authority accepted by one future deferred apply. */
 export const ACCEPTED_AUTHORITY_VERSION = "takoserver.takoform-accepted-authority@v1" as const;

@@ -34,6 +34,7 @@ import {
   parseTakoformApplySelection,
   type TakoformApplySelection,
 } from "./apply-selection.ts";
+import type { TakoformAuthorityFence } from "./authority-fence.ts";
 import {
   decodeResourceDependencySet,
   isResourceDependencyClaimKey,
@@ -43,7 +44,6 @@ import {
   resourceDependencyClaimRange,
   resourceDependencyTargetClaimRange,
 } from "./dependency-fence.ts";
-import type { TakoformAuthorityFence } from "./host-authority.ts";
 import {
   encodeTakoformImportSelection,
   parseTakoformImportSelection,

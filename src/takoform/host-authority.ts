@@ -13,7 +13,6 @@ import {
 import {
   type AdmissionProjectionActivation,
   type AdmissionProjectionCheckpoint,
-  type AdmissionProjectionCurrentHeads,
   type AdmissionProjectionHistory,
   type AdmissionProjectionInstall,
   type AdmissionProjectionPublisher,
@@ -21,6 +20,13 @@ import {
   type AdmissionProjectionSupport,
   evaluateAdmissionProjection,
 } from "./admission-projection.ts";
+import type {
+  TakoformAuthorityCurrentHeads,
+  TakoformAuthorityFence,
+  TakoformAuthorityGrant,
+  TakoformAuthorityHeadExpectation,
+  TakoformAuthorityHeadKind,
+} from "./authority-fence.ts";
 import type { BindingRegistry } from "./bindings.ts";
 import { installedBindings } from "./bindings.ts";
 import { installedFormFromDefinition } from "./form-definition.ts";
@@ -44,7 +50,16 @@ import {
   type TakoformOperation,
   type TakoformStoredResource,
 } from "./types.ts";
+
 import { supportsClassHolderRuntime } from "./worker-runtime-contract.ts";
+
+export type {
+  TakoformAuthorityCurrentHeads,
+  TakoformAuthorityFence,
+  TakoformAuthorityGrant,
+  TakoformAuthorityHeadExpectation,
+  TakoformAuthorityHeadKind,
+} from "./authority-fence.ts";
 
 const PUBLISHER_TABLE = "tf_form_publisher_events" as const;
 const CHECKPOINT_TABLE = "tf_form_revocation_checkpoints" as const;
@@ -74,48 +89,6 @@ export interface TakoformAuthorityRequestContext {
 export interface TakoformAuthoritySupportContext {
   readonly tenantId: string;
   readonly principalId: string;
-}
-
-export type TakoformAuthorityHeadKind =
-  | "publisher"
-  | "checkpoint"
-  | "install"
-  | "support"
-  | "activation"
-  | "purge"
-  | "install-event";
-
-/** One exact D1 fact that must still be current when a resource commit wins. */
-export interface TakoformAuthorityHeadExpectation {
-  readonly kind: TakoformAuthorityHeadKind;
-  readonly key: string;
-  readonly eventDigest: AdmissionDigest | null;
-}
-
-/** Opaque-to-callers but typed-to-the-store current-head compare-and-swap. */
-export interface TakoformAuthorityFence {
-  readonly version: "takoserver.takoform-authority-fence@v1";
-  readonly mode: "mutation" | "retained-cleanup";
-  readonly packageDigest: AdmissionDigest;
-  readonly implementationDigest: AdmissionDigest;
-  readonly headDigest: AdmissionDigest;
-  readonly heads: readonly TakoformAuthorityHeadExpectation[];
-}
-
-export interface TakoformAuthorityCurrentHeads extends AdmissionProjectionCurrentHeads {
-  readonly publisher: AdmissionProjectionPublisher;
-  readonly checkpoint: AdmissionProjectionCheckpoint;
-  readonly install: AdmissionProjectionInstall;
-  readonly support: AdmissionProjectionSupport;
-  readonly activations: readonly AdmissionProjectionActivation[];
-}
-
-export interface TakoformAuthorityGrant {
-  readonly form: InstalledTakoformForm;
-  readonly packageDigest: AdmissionDigest;
-  readonly implementationDigest: AdmissionDigest;
-  readonly current: TakoformAuthorityCurrentHeads;
-  readonly fence: TakoformAuthorityFence;
 }
 
 export interface TakoformRetainedAuthorityGrant {
