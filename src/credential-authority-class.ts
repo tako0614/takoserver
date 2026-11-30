@@ -1,4 +1,4 @@
-import type { CapturedAuthTokenRow } from "./auth.ts";
+import type { CapturedAuthTokenRow } from "./auth-contract.ts";
 import type { Row, Sql, SqlParam, SqlStatement } from "./ports.ts";
 import type { OidcSessionRecord } from "./shared-auth-session-store.ts";
 import {

@@ -1,5 +1,8 @@
 import {
+  API_KEY_SCOPES,
+  type ApiKeyScope,
   AuthError,
+  type CapturedAuthTokenRow,
   type ExternalIdentityVerifier,
   type IdentityProvider,
   type IdentityProviderDescriptor,
@@ -33,8 +36,11 @@ import {
 } from "./shared-principal-authority.ts";
 
 export {
+  API_KEY_SCOPES,
+  type ApiKeyScope,
   AuthError,
   type AuthErrorCode,
+  type CapturedAuthTokenRow,
   type ExternalIdentityVerifier,
   type IdentityProvider,
   type IdentityProviderDescriptor,
@@ -50,21 +56,6 @@ export {
  * the database cannot leak a usable credential, and a secret is returned to its
  * creator exactly once.
  */
-
-export const API_KEY_SCOPES = [
-  "ai:invoke",
-  "catalog:read",
-  "resources:read",
-  "resources:write",
-  "wallet:read",
-  "wallet:write",
-  "payments:write",
-  "reseller:write",
-  "usage:read",
-  "usage:write",
-] as const;
-
-export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 /**
  * Scopes that carry others with them.
@@ -186,22 +177,6 @@ const authTokenCaptureBrand: unique symbol = Symbol("Auth token capture");
 /** An opaque local handle. Its private owning map, not this shape, identifies it. */
 export interface AuthenticatedTokenCapture {
   readonly [authTokenCaptureBrand]: true;
-}
-
-/**
- * Exact observed token backend data, without the bearer. This is neither a
- * credential class nor current Financial permission; final owning CAS is separate.
- */
-export interface CapturedAuthTokenRow {
-  readonly tokenId: string;
-  readonly digest: `sha256:${string}`;
-  readonly kind: "session" | "api_key";
-  readonly principalId: string;
-  readonly organizationId: string | null;
-  readonly scopesJson: string;
-  readonly scopes: readonly ApiKeyScope[];
-  readonly createdAt: string;
-  readonly expiresAt: string;
 }
 
 /** Internal read-only backend seam; not a public route, issuer or enrollment API. */
