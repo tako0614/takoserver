@@ -2,7 +2,7 @@ import { isJsonObject } from "../json.ts";
 import type {
   DockerContainerNativeIdentity,
   DockerContainerRuntimePolicy,
-} from "./docker-container-runtime-preparation.ts";
+} from "./docker-container-runtime-types.ts";
 
 /** Host-internal native target. This is neither a Form nor a tenant authority grant. */
 export interface DockerContainerCreateTarget {
