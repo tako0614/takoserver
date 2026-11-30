@@ -1,5 +1,6 @@
 import { canonicalJson } from "./json.ts";
 import type { Sql } from "./ports.ts";
+import type { WorkerdNativeWebSocket } from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
 import {
   parseWorkerEndpointSpec,
   WORKER_ENDPOINT_FORM_URL,
@@ -15,7 +16,6 @@ import type {
   V2WorkerCurrentServingResolution,
   V2WorkerPublicationResolution,
 } from "./takoform-v2/worker-publication-state.ts";
-import type { WorkerdNativeWebSocket } from "./workerd-worker-execution-group.ts";
 import type { WorkerdWorkerRuntimeOwner } from "./workerd-worker-runtime-owner.ts";
 
 const ROUTE_COLUMNS = `r.uid, r.principal, r.form_url, r.space, r.name, r.backend_id,

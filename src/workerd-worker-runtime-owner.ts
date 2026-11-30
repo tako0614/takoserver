@@ -40,6 +40,7 @@ import {
   openSelfhostV2ServiceBindingBroker,
   type SelfhostV2ServiceBindingTargetOwner,
 } from "./selfhost-v2-service-binding-broker.ts";
+import type { WorkerdNativeWebSocket } from "./selfhost-v2-worker-endpoint-upstream-websocket.ts";
 import {
   randomSelfhostDeploymentBasisPoint,
   selectSelfhostWeightedVersion,
@@ -127,7 +128,6 @@ import {
   openWorkerdWorkerExecutionGroup,
   releaseRetiredWorkerdWorkerExecutionCopies,
   verifyRetiredWorkerdWorkerExecutionCopies,
-  type WorkerdNativeWebSocket,
   type WorkerdWorkerExecutionGroup,
   type WorkerdWorkerRetirementReceipt,
 } from "./workerd-worker-execution-group.ts";
