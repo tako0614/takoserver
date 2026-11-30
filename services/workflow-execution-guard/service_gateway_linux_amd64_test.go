@@ -35,12 +35,59 @@ func privateGatewayRoot(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Build runners may supply a temporary directory too long for these sockets.
+	if len(upstreamGatewayPath(root, 'a')) > MaxUnixSocketPathBytes {
+		if err := os.Remove(root); err != nil {
+			t.Fatal(err)
+		}
+		root, err = os.MkdirTemp("/tmp", "twg-")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Chmod(root, 0o700); err != nil {
 		_ = os.RemoveAll(root)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	return root
+}
+
+func TestPrivateGatewayRootUsesShortFallbackWhenRequired(t *testing.T) {
+	longTemp := filepath.Join(t.TempDir(), strings.Repeat("x", MaxUnixSocketPathBytes))
+	if err := os.Mkdir(longTemp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var fallback string
+	t.Run("long TMPDIR", func(t *testing.T) {
+		t.Setenv("TMPDIR", longTemp)
+		fallback = privateGatewayRoot(t)
+		if filepath.Dir(fallback) != "/tmp" {
+			t.Fatalf("gateway root = %q, want a short private directory in /tmp", fallback)
+		}
+		length := len(upstreamGatewayPath(fallback, 'a'))
+		if length > MaxUnixSocketPathBytes {
+			t.Fatalf("fallback socket path = %d bytes, limit = %d", length, MaxUnixSocketPathBytes)
+		}
+		status, err := os.Stat(fallback)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.Mode().Perm() != 0o700 {
+			t.Fatalf("fallback directory mode = %o, want 700", status.Mode().Perm())
+		}
+		entries, err := os.ReadDir(longTemp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("long temporary directory still contains %d entries", len(entries))
+		}
+		t.Logf("socket path: long root at least %d bytes, fallback %d bytes, limit %d bytes", len(upstreamGatewayPath(longTemp, 'a')), length, MaxUnixSocketPathBytes)
+	})
+	if _, err := os.Stat(fallback); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fallback directory was not removed: %v", err)
+	}
 }
 
 func privateGatewayConfig(t *testing.T, root string) string {
