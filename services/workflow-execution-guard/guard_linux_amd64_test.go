@@ -249,7 +249,7 @@ func TestGuardRejectsLateAndOverLifetimeRenewal(t *testing.T) {
 		controller.leaseMono = time.Now().Add(-time.Millisecond)
 		controller.deadlineAt = time.Now().Add(time.Second).UnixMilli()
 		controller.until = time.Now().UnixMilli() - 1
-		err := controller.extend(request{ID: 2, Identity: testIdentity, Until: controller.until})
+		err := controller.extend(testIdentity, controller.until)
 		if errorCode(err, "") != CodeLeaseExpired {
 			t.Fatalf("late renewal error = %v", err)
 		}

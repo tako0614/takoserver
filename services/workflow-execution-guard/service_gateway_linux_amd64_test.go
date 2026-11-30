@@ -178,21 +178,19 @@ func TestControllerCapsServiceGatewaysAtManifestBound(t *testing.T) {
 	controller.registered = true
 	controller.identity = testIdentity
 	for index := 0; index < MaxServiceGateways; index++ {
-		err := controller.configureGateway(request{
-			Identity:         testIdentity,
-			ListenPath:       "/tmp/s" + strings.Repeat("x", index+1),
-			UpstreamPath:     "/tmp/" + strings.Repeat("a", 64) + ".sock",
-			UnavailableToken: testUnavailableToken,
+		err := controller.configureGateway(testIdentity, serviceGatewayDescriptor{
+			listenPath:       "/tmp/s" + strings.Repeat("x", index+1),
+			upstreamPath:     "/tmp/" + strings.Repeat("a", 64) + ".sock",
+			unavailableToken: testUnavailableToken,
 		})
 		if err != nil {
 			t.Fatalf("gateway %d rejected: %v", index, err)
 		}
 	}
-	err := controller.configureGateway(request{
-		Identity:         testIdentity,
-		ListenPath:       "/tmp/overflow.sock",
-		UpstreamPath:     "/tmp/" + strings.Repeat("b", 64) + ".sock",
-		UnavailableToken: testUnavailableToken,
+	err := controller.configureGateway(testIdentity, serviceGatewayDescriptor{
+		listenPath:       "/tmp/overflow.sock",
+		upstreamPath:     "/tmp/" + strings.Repeat("b", 64) + ".sock",
+		unavailableToken: testUnavailableToken,
 	})
 	if errorCode(err, "") != CodeInvalidGateway {
 		t.Fatalf("overflow error = %v", err)

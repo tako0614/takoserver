@@ -154,26 +154,30 @@ func Run(options Options) error {
 
 			switch request.Op {
 			case "register":
-				err = controller.register(request)
+				err = controller.register(request.Identity, request.JournalToken, request.DeadlineAt, request.Until)
 				if err == nil {
 					err = writer.send(reply{ID: request.ID, Kind: "registered"})
 				}
 			case "start":
-				err = controller.start(request)
+				err = controller.start(request.ID, request.Identity, request.ConfigPath)
 				// A start is acknowledged only from startResults, after the
 				// child has been created and the STOP/EOF race is resolved.
 			case "gateway":
-				err = controller.configureGateway(request)
+				err = controller.configureGateway(request.Identity, serviceGatewayDescriptor{
+					listenPath:       request.ListenPath,
+					upstreamPath:     request.UpstreamPath,
+					unavailableToken: request.UnavailableToken,
+				})
 				if err == nil {
 					err = writer.send(reply{ID: request.ID, Kind: "configured"})
 				}
 			case "extend":
-				err = controller.extend(request)
+				err = controller.extend(request.Identity, request.Until)
 				if err == nil {
 					err = writer.send(reply{ID: request.ID, Kind: "extended"})
 				}
 			case "stop":
-				err = controller.stop(request)
+				err = controller.stop(request.Identity)
 				if err == nil {
 					err = writer.sendAndWait(reply{ID: request.ID, Kind: "stopped"})
 					if err == nil {
@@ -950,24 +954,24 @@ func (controller *controller) acceptID(id int64) error {
 	return nil
 }
 
-func (controller *controller) register(request request) error {
+func (controller *controller) register(identity, journalToken string, deadlineAt, until int64) error {
 	now := time.Now()
 	nowMS := now.UnixMilli()
-	if request.DeadlineAt <= nowMS || request.DeadlineAt-nowMS > MaxLifetimeMilliseconds {
+	if deadlineAt <= nowMS || deadlineAt-nowMS > MaxLifetimeMilliseconds {
 		return guardError(CodeInvalidDeadline, errors.New("deadline is outside lifetime ceiling"))
 	}
-	if request.Until <= nowMS || request.Until > request.DeadlineAt {
+	if until <= nowMS || until > deadlineAt {
 		return guardError(CodeInvalidLease, errors.New("lease is outside deadline"))
 	}
 	timer, err := newRealtimeTimer()
 	if err != nil {
 		return guardError(CodeClockChanged, err)
 	}
-	if err := timer.arm(request.Until); err != nil {
+	if err := timer.arm(until); err != nil {
 		_ = timer.close()
 		return guardError(timerErrorCode(err), err)
 	}
-	deadlineTimer := time.AfterFunc(time.Until(now.Add(time.Duration(request.DeadlineAt-nowMS)*time.Millisecond)), func() {
+	deadlineTimer := time.AfterFunc(time.Until(now.Add(time.Duration(deadlineAt-nowMS)*time.Millisecond)), func() {
 		controller.signal(CodeDeadlineExpired)
 	})
 
@@ -985,12 +989,12 @@ func (controller *controller) register(request request) error {
 		return guardError(CodeAlreadyRegistered, errors.New("register already accepted"))
 	}
 	controller.registered = true
-	controller.identity = request.Identity
-	controller.journalToken = request.JournalToken
-	controller.deadlineAt = request.DeadlineAt
-	controller.until = request.Until
-	controller.deadlineMono = now.Add(time.Duration(request.DeadlineAt-nowMS) * time.Millisecond)
-	controller.leaseMono = now.Add(time.Duration(request.Until-nowMS) * time.Millisecond)
+	controller.identity = identity
+	controller.journalToken = journalToken
+	controller.deadlineAt = deadlineAt
+	controller.until = until
+	controller.deadlineMono = now.Add(time.Duration(deadlineAt-nowMS) * time.Millisecond)
+	controller.leaseMono = now.Add(time.Duration(until-nowMS) * time.Millisecond)
 	controller.timer = timer
 	controller.deadlineTimer = deadlineTimer
 	controller.leaseTimer = time.AfterFunc(time.Until(controller.leaseMono), controller.leaseExpired)
@@ -999,8 +1003,8 @@ func (controller *controller) register(request request) error {
 	return nil
 }
 
-func (controller *controller) start(request request) error {
-	if !filepath.IsAbs(request.ConfigPath) {
+func (controller *controller) start(id int64, identity, configPath string) error {
+	if !filepath.IsAbs(configPath) {
 		return guardError(CodeInvalidConfigPath, errors.New("config path must be absolute"))
 	}
 	controller.mu.Lock()
@@ -1008,7 +1012,7 @@ func (controller *controller) start(request request) error {
 		controller.mu.Unlock()
 		return guardError(CodeNotRegistered, errors.New("register is required"))
 	}
-	if request.Identity != controller.identity {
+	if identity != controller.identity {
 		controller.mu.Unlock()
 		return guardError(CodeInvalidIdentity, errors.New("identity does not match registration"))
 	}
@@ -1030,7 +1034,7 @@ func (controller *controller) start(request request) error {
 	descriptors := append([]serviceGatewayDescriptor(nil), controller.gateways...)
 	var gatewayGroup *serviceGatewayGroup
 	if len(descriptors) > 0 {
-		validated, err := validateServiceGatewaySet(request.ConfigPath, descriptors)
+		validated, err := validateServiceGatewaySet(configPath, descriptors)
 		if err != nil {
 			controller.mu.Unlock()
 			return err
@@ -1044,26 +1048,21 @@ func (controller *controller) start(request request) error {
 	controller.spawn = attempt
 	controller.gatewayGroup = gatewayGroup
 	controller.mu.Unlock()
-	go controller.spawnChild(request.ConfigPath, attempt, gatewayGroup)
+	go controller.spawnChild(configPath, attempt, gatewayGroup)
 
 	go func() {
-		controller.startResults <- startResult{id: request.ID, err: <-attempt.result}
+		controller.startResults <- startResult{id: id, err: <-attempt.result}
 	}()
 	return nil
 }
 
-func (controller *controller) configureGateway(request request) error {
-	descriptor := serviceGatewayDescriptor{
-		listenPath:       request.ListenPath,
-		upstreamPath:     request.UpstreamPath,
-		unavailableToken: request.UnavailableToken,
-	}
+func (controller *controller) configureGateway(identity string, descriptor serviceGatewayDescriptor) error {
 	controller.mu.Lock()
 	defer controller.mu.Unlock()
 	if !controller.registered {
 		return guardError(CodeNotRegistered, errors.New("register is required"))
 	}
-	if request.Identity != controller.identity {
+	if identity != controller.identity {
 		return guardError(CodeInvalidIdentity, errors.New("identity does not match registration"))
 	}
 	if controller.terminal {
@@ -1084,13 +1083,13 @@ func (controller *controller) configureGateway(request request) error {
 	return nil
 }
 
-func (controller *controller) extend(request request) error {
+func (controller *controller) extend(identity string, until int64) error {
 	controller.mu.Lock()
 	if !controller.registered {
 		controller.mu.Unlock()
 		return guardError(CodeNotRegistered, errors.New("register is required"))
 	}
-	if request.Identity != controller.identity {
+	if identity != controller.identity {
 		controller.mu.Unlock()
 		return guardError(CodeInvalidIdentity, errors.New("identity does not match registration"))
 	}
@@ -1099,7 +1098,7 @@ func (controller *controller) extend(request request) error {
 		controller.mu.Unlock()
 		return guardError(code, nil)
 	}
-	if request.Until < controller.until || request.Until > controller.deadlineAt {
+	if until < controller.until || until > controller.deadlineAt {
 		controller.mu.Unlock()
 		return guardError(CodeInvalidLease, errors.New("lease must be nondecreasing and within deadline"))
 	}
@@ -1121,7 +1120,7 @@ func (controller *controller) extend(request request) error {
 		controller.mu.Unlock()
 		return guardError(CodeClockChanged, errors.New("lease timer unavailable"))
 	}
-	if err := timer.arm(request.Until); err != nil {
+	if err := timer.arm(until); err != nil {
 		code := timerErrorCode(err)
 		controller.terminal = true
 		controller.terminalError = code
@@ -1132,7 +1131,7 @@ func (controller *controller) extend(request request) error {
 	// lock. A renewal that crossed the old lease while the syscall ran fails
 	// closed instead of replacing an already-expired deadline.
 	now = time.Now()
-	if expired := controller.expiredLocked(now); expired != "" || now.UnixMilli() >= oldUntil || now.UnixMilli() >= request.Until {
+	if expired := controller.expiredLocked(now); expired != "" || now.UnixMilli() >= oldUntil || now.UnixMilli() >= until {
 		if expired == "" {
 			expired = CodeLeaseExpired
 		}
@@ -1142,8 +1141,8 @@ func (controller *controller) extend(request request) error {
 		return guardError(expired, nil)
 	}
 	nowMS := now.UnixMilli()
-	leaseMono := now.Add(time.Duration(request.Until-nowMS) * time.Millisecond)
-	controller.until = request.Until
+	leaseMono := now.Add(time.Duration(until-nowMS) * time.Millisecond)
+	controller.until = until
 	controller.leaseMono = leaseMono
 	if controller.leaseTimer != nil {
 		controller.leaseTimer.Reset(time.Until(leaseMono))
@@ -1152,13 +1151,13 @@ func (controller *controller) extend(request request) error {
 	return nil
 }
 
-func (controller *controller) stop(request request) error {
+func (controller *controller) stop(identity string) error {
 	controller.mu.Lock()
 	if !controller.registered {
 		controller.mu.Unlock()
 		return guardError(CodeNotRegistered, errors.New("register is required"))
 	}
-	if request.Identity != controller.identity {
+	if identity != controller.identity {
 		controller.mu.Unlock()
 		return guardError(CodeInvalidIdentity, errors.New("identity does not match registration"))
 	}
