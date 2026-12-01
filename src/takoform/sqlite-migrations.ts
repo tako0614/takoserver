@@ -26,7 +26,7 @@ interface MigrationContext {
   readonly relations: readonly TakoformStoredRelation[];
   readonly store: Pick<TakoformStore, "readResource">;
   readonly artifacts: TakoformArtifactReader;
-  readonly driver: TakoformResourceDriver;
+  readonly driver: Pick<TakoformResourceDriver, "sqliteMigrations">;
 }
 
 interface MigrationPlan {
@@ -87,7 +87,7 @@ export async function applySqliteMigrationApplication(input: {
   readonly operationMode: "initial" | "recovery";
   readonly executionAuthority: TakoformProviderExecutionAuthority;
   readonly prepared: PreparedSqliteMigrationApplication | null;
-  readonly driver: TakoformResourceDriver;
+  readonly driver: Pick<TakoformResourceDriver, "sqliteMigrations">;
   /** Every mutation carries its accepted apply or import snapshot. */
   readonly selection: TakoformSqliteMigrationSelection;
 }): Promise<void> {
@@ -155,7 +155,9 @@ export async function sqliteMigrationCondition(
   }
 }
 
-async function migrationPlan(input: MigrationContext): Promise<MigrationPlan> {
+async function migrationPlan(
+  input: Pick<MigrationContext, "tenantId" | "space" | "relations" | "store" | "artifacts">,
+): Promise<MigrationPlan> {
   const [database, set] = await Promise.all([
     relationTarget(input, DATABASE_RELATION),
     relationTarget(input, SET_RELATION),
@@ -177,7 +179,7 @@ async function migrationPlan(input: MigrationContext): Promise<MigrationPlan> {
 }
 
 async function relationTarget(
-  input: MigrationContext,
+  input: Pick<MigrationContext, "tenantId" | "space" | "relations" | "store">,
   pointer: string,
 ): Promise<TakoformStoredResource> {
   const relation = input.relations.find((candidate) => candidate.relation === pointer);
