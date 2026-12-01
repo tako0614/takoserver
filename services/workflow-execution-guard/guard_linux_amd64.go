@@ -1397,7 +1397,7 @@ func (controller *controller) spawnChild(
 	attempt.setWaitError(waitErr)
 	close(attempt.done)
 	if !wasTerminal {
-		if journalErr := controller.waitJournal(stream); journalErr != nil {
+		if journalErr := stream.wait(); journalErr != nil {
 			controller.signal(errorCode(journalErr, CodeProtocolJournal))
 		} else {
 			controller.signal(CodeChildExited)
@@ -1426,7 +1426,7 @@ func (controller *controller) journalStreamValue() *journalStream {
 	return controller.journal
 }
 
-func (controller *controller) waitJournal(stream *journalStream) error {
+func (stream *journalStream) wait() error {
 	stream.waitOnce.Do(func() {
 		select {
 		case <-stream.done:
@@ -1504,7 +1504,7 @@ func (controller *controller) stopAndReap(defaultCode Code) error {
 	}
 	var journalErr error
 	if stream := controller.journalStreamValue(); stream != nil {
-		journalErr = controller.waitJournal(stream)
+		journalErr = stream.wait()
 	}
 	if timer != nil {
 		if err := timer.close(); killErr == nil && err != nil && !errors.Is(err, os.ErrClosed) {
