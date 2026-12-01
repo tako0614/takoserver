@@ -466,12 +466,12 @@ func TestJournalTimeoutCannotBecomeStopProofAfterLateEOF(t *testing.T) {
 	stream := newJournalStream(testIdentity, reader)
 	controller.journal = stream
 	// Model a reader stalled beyond both bounded joins, then a late completion.
-	first := controller.waitJournal(stream)
+	first := stream.wait()
 	if errorCode(first, "") != CodeProtocolJournal {
 		t.Fatalf("missing EOF was accepted: %v", first)
 	}
 	close(stream.done)
-	if second := controller.waitJournal(stream); second != first {
+	if second := stream.wait(); second != first {
 		t.Fatalf("late EOF replaced failure: %v", second)
 	}
 	if stopped := controller.stopAndReap(CodeStopped); stopped != first {
