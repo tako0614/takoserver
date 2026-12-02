@@ -1,5 +1,5 @@
 import { type Accounts, AuthError } from "./auth.ts";
-import { invokeCaptured } from "./financial-hosted-captured-method.ts";
+import { captureOwnMethod, invokeCaptured } from "./financial-hosted-captured-method.ts";
 import { type SharedAuthSession, SharedAuthSessionError } from "./shared-auth-session.ts";
 
 /** Human ownership coordinates from the actual Server Shared RP selection. */
@@ -19,16 +19,6 @@ export class FinancialHostedOwnerReadUnavailable extends Error {
 
 function unavailable(): never {
   throw new FinancialHostedOwnerReadUnavailable();
-}
-
-function ownMethod<Receiver extends object, Name extends keyof Receiver>(
-  receiver: Receiver,
-  name: Name,
-): Receiver[Name] {
-  const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
-  if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
-    unavailable();
-  return descriptor.value as Receiver[Name];
 }
 
 function hasNamedCookie(request: Request, name: string): boolean {
@@ -106,11 +96,12 @@ function assertSource(held: HeldSource): void {
     request.headers.has("authorization") ||
     hasNamedCookie(request, "takoserver_session") ||
     !hasNamedCookie(request, "__Host-takoserver_shared_session") ||
-    ownMethod(held.sharedAuth, "authenticate") !== held.authenticate ||
-    ownMethod(held.sharedAuth, "observeFinalWorkspaceOrganization") !== held.observe ||
-    ownMethod(held.sharedAuth, "finalSessionSelection") !== held.selection ||
-    ownMethod(held.accounts, "principal") !== held.principal ||
-    ownMethod(held.accounts, "requireOwner") !== held.requireOwner
+    captureOwnMethod(held.sharedAuth, "authenticate", unavailable) !== held.authenticate ||
+    captureOwnMethod(held.sharedAuth, "observeFinalWorkspaceOrganization", unavailable) !==
+      held.observe ||
+    captureOwnMethod(held.sharedAuth, "finalSessionSelection", unavailable) !== held.selection ||
+    captureOwnMethod(held.accounts, "principal", unavailable) !== held.principal ||
+    captureOwnMethod(held.accounts, "requireOwner", unavailable) !== held.requireOwner
   )
     unavailable();
 }
@@ -253,11 +244,11 @@ export async function createFinancialHostedOwnerRead(input: {
     throw new AuthError("unauthenticated");
   try {
     const methods = {
-      authenticate: ownMethod(sharedAuth, "authenticate"),
-      observe: ownMethod(sharedAuth, "observeFinalWorkspaceOrganization"),
-      selection: ownMethod(sharedAuth, "finalSessionSelection"),
-      principal: ownMethod(accounts, "principal"),
-      requireOwner: ownMethod(accounts, "requireOwner"),
+      authenticate: captureOwnMethod(sharedAuth, "authenticate", unavailable),
+      observe: captureOwnMethod(sharedAuth, "observeFinalWorkspaceOrganization", unavailable),
+      selection: captureOwnMethod(sharedAuth, "finalSessionSelection", unavailable),
+      principal: captureOwnMethod(accounts, "principal", unavailable),
+      requireOwner: captureOwnMethod(accounts, "requireOwner", unavailable),
     };
     const source = {
       request,

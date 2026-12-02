@@ -1,5 +1,5 @@
 import type { Accounts, Principal } from "./auth.ts";
-import { invokeCaptured } from "./financial-hosted-captured-method.ts";
+import { captureOwnMethod, invokeCaptured } from "./financial-hosted-captured-method.ts";
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
 import type { createSharedAuthSession } from "./shared-auth-session.ts";
 import {
@@ -28,16 +28,6 @@ export class FinancialHostedBrowserRequestUnavailable extends Error {
 
 function unavailable(): never {
   throw new FinancialHostedBrowserRequestUnavailable();
-}
-
-function ownMethod<Receiver extends object, Name extends keyof Receiver>(
-  receiver: Receiver,
-  name: Name,
-): Receiver[Name] {
-  const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
-  if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
-    unavailable();
-  return descriptor.value as Receiver[Name];
 }
 
 function text(value: unknown): string {
@@ -129,11 +119,12 @@ function assertRequest(held: Held): void {
     request.headers.has("authorization") ||
     /(?:^|;)\s*takoserver_session\s*=/iu.test(request.headers.get("cookie") ?? "") ||
     !/(?:^|;)\s*__Host-takoserver_shared_session=/u.test(request.headers.get("cookie") ?? "") ||
-    ownMethod(held.sharedAuth, "observeFinalWorkspaceOrganization") !== held.observe ||
-    ownMethod(held.sharedAuth, "authenticate") !== held.authenticate ||
-    ownMethod(held.sharedAuth, "finalSessionSelection") !== held.selection ||
-    ownMethod(held.accounts, "principal") !== held.principal ||
-    ownMethod(held.accounts, "requireOwner") !== held.requireOwner
+    captureOwnMethod(held.sharedAuth, "observeFinalWorkspaceOrganization", unavailable) !==
+      held.observe ||
+    captureOwnMethod(held.sharedAuth, "authenticate", unavailable) !== held.authenticate ||
+    captureOwnMethod(held.sharedAuth, "finalSessionSelection", unavailable) !== held.selection ||
+    captureOwnMethod(held.accounts, "principal", unavailable) !== held.principal ||
+    captureOwnMethod(held.accounts, "requireOwner", unavailable) !== held.requireOwner
   )
     unavailable();
 }
@@ -288,11 +279,11 @@ export async function createFinancialHostedBrowserRequestAuthorization(input: {
       sharedAuth: input.sharedAuth,
       accounts: input.accounts,
       consoleOrigin: input.qualifiedConsoleOrigin,
-      observe: ownMethod(input.sharedAuth, "observeFinalWorkspaceOrganization"),
-      authenticate: ownMethod(input.sharedAuth, "authenticate"),
-      selection: ownMethod(input.sharedAuth, "finalSessionSelection"),
-      principal: ownMethod(input.accounts, "principal"),
-      requireOwner: ownMethod(input.accounts, "requireOwner"),
+      observe: captureOwnMethod(input.sharedAuth, "observeFinalWorkspaceOrganization", unavailable),
+      authenticate: captureOwnMethod(input.sharedAuth, "authenticate", unavailable),
+      selection: captureOwnMethod(input.sharedAuth, "finalSessionSelection", unavailable),
+      principal: captureOwnMethod(input.accounts, "principal", unavailable),
+      requireOwner: captureOwnMethod(input.accounts, "requireOwner", unavailable),
       first: undefined as unknown as Selection,
       principalRow: undefined as unknown as Principal,
       active: true,
