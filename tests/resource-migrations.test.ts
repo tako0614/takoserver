@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type AttachmentRebinding, createAttachmentStore } from "../src/attachments.ts";
 import { createCatalog, type Offering } from "../src/catalog.ts";
 import type { TakoformV1Alpha3FormRef } from "../src/form-ref.ts";
+import { canonicalJson } from "../src/json.ts";
 import { createProviderPack, type ProviderPackDefinition } from "../src/provider-pack.ts";
 import {
   type ApplyInput,
@@ -545,6 +546,70 @@ describe("Resource Migration", () => {
     expect((await restart().execute("org_1", PLAN.id)).state).toBe("verified");
     expect(providerOperations).toBe(1);
     expect(operationModes).toEqual(["initial", "recovery"]);
+  });
+
+  test("resumes legacy transfer receipts without rewriting them or accepting a foreign execution", async () => {
+    const { service, restart, deployments, calls, sql } = fixture({
+      targetEndpoint: {
+        verify: async () => {
+          throw new Error("verification acknowledgement was lost");
+        },
+      },
+    });
+    await source(deployments);
+    await service.plan(PLAN);
+    await expect(service.execute("org_1", PLAN.id)).rejects.toMatchObject({
+      code: "backend_unavailable",
+    });
+    expect(calls).toEqual(["source:export", "target:import:transfer:sqlite:one"]);
+
+    const identity = ["org_1", PLAN.id];
+    const readProgress = async () =>
+      (
+        await sql.query(
+          "SELECT execution_json FROM tf_resource_migrations WHERE tenant_id = ? AND id = ?",
+          identity,
+        )
+      )[0]?.execution_json;
+    const writeProgress = async (raw: string) => {
+      await sql.run(
+        "UPDATE tf_resource_migrations SET execution_json = ? WHERE tenant_id = ? AND id = ?",
+        [raw, ...identity],
+      );
+    };
+    const { provision } = JSON.parse(String(await readProgress()));
+    const legacy = {
+      provision,
+      export: { transferRef: "transfer:sqlite:one" },
+      imported: true,
+      verification: {
+        schema: true,
+        rowCounts: true,
+        checksums: true,
+        evidenceDigest: `sha256:${"d".repeat(64)}`,
+      },
+    };
+    calls.length = 0;
+    for (const step of ["export", "verification"] as const) {
+      const foreign = canonicalJson({
+        ...legacy,
+        [step]: { phase: "succeeded", operationId: `foreign:${step}`, receipt: legacy[step] },
+      });
+      await writeProgress(foreign);
+      await expect(restart().execute("org_1", PLAN.id)).rejects.toMatchObject({
+        code: "migration_conflict",
+      });
+      expect(await readProgress()).toBe(foreign);
+    }
+
+    const legacyJson = canonicalJson(legacy);
+    await writeProgress(legacyJson);
+    expect(await restart().execute("org_1", PLAN.id)).toMatchObject({
+      state: "verified",
+      verification: legacy.verification,
+    });
+    expect(await readProgress()).toBe(legacyJson);
+    expect(calls).toEqual([]);
   });
 
   test("lets recovery finish a long import while the expired executor stays fenced", async () => {
