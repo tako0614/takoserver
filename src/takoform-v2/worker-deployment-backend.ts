@@ -434,7 +434,7 @@ export async function exactV2WorkerPublicationIdentity(
 type FamilyDeploymentOptions =
   | { readonly targetKey: string }
   | (Omit<Parameters<typeof createWorkerDeploymentForm>[0], "publicationState"> & {
-      readonly publicationState: PublicationState & {
+      readonly publicationState: {
         resolveForward(input: {
           execution: V2Execution;
           incumbentSourceOperationId?: string;

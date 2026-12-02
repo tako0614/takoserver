@@ -1200,7 +1200,7 @@ function prepareVersionReferences(versionForm: WorkerVersionFormUrl) {
 type FamilyVersionOptions =
   | { readonly targetKey: string }
   | (Omit<CodeWorkerVersionOptions, "publicationState"> & {
-      readonly publicationState: VersionState & {
+      readonly publicationState: {
         resolveForwardVersion(input: {
           execution: V2Execution;
         }): Promise<V2WorkerVersionResolution>;
