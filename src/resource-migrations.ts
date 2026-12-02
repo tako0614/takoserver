@@ -825,13 +825,7 @@ export function createResourceMigrationService(options: {
         // without leaving a sub-operation identity. Recovery cannot guess.
         throw new ResourceMigrationError("recovery_required");
       }
-      let exportExecution = progress.export;
-      if (
-        isTransferExecution(exportExecution) &&
-        exportExecution.operationId !== exportOperationId
-      ) {
-        throw new ResourceMigrationError("migration_conflict");
-      }
+      let exportExecution = restoreTransferExecution(progress.export, exportOperationId);
       const persistExportTicket = async (
         ticket: TransferExportReceipt | TransferOperationTicket<TransferExportReceipt>,
       ): Promise<MigrationTransferExecution<TransferExportReceipt>> => {
@@ -873,9 +867,7 @@ export function createResourceMigrationService(options: {
       }
       for (
         let pollAttempt = 0;
-        isTransferExecution(exportExecution) &&
-        exportExecution.phase !== "succeeded" &&
-        pollAttempt < pollBudget;
+        exportExecution && exportExecution.phase !== "succeeded" && pollAttempt < pollBudget;
         pollAttempt += 1
       ) {
         if (!sourceEndpoint.recoverExport) {
@@ -893,11 +885,8 @@ export function createResourceMigrationService(options: {
           }),
         );
       }
-      const exportReceipt = isTransferExecution(exportExecution)
-        ? exportExecution.phase === "succeeded"
-          ? exportExecution.receipt
-          : undefined
-        : exportExecution;
+      const exportReceipt =
+        exportExecution?.phase === "succeeded" ? exportExecution.receipt : undefined;
       if (!exportReceipt) throw new ResourceMigrationError("backend_unavailable");
       const importOperationId = `${migration.id}:import`;
       let importExecution = progress.import;
@@ -995,13 +984,10 @@ export function createResourceMigrationService(options: {
         throw new ResourceMigrationError("backend_unavailable");
       }
       const verificationOperationId = `${migration.id}:verify`;
-      let verificationExecution = progress.verification;
-      if (
-        isTransferExecution(verificationExecution) &&
-        verificationExecution.operationId !== verificationOperationId
-      ) {
-        throw new ResourceMigrationError("migration_conflict");
-      }
+      let verificationExecution = restoreTransferExecution(
+        progress.verification,
+        verificationOperationId,
+      );
       const persistVerificationTicket = async (
         ticket: TransferVerificationReceipt | TransferOperationTicket<TransferVerificationReceipt>,
       ): Promise<MigrationTransferExecution<TransferVerificationReceipt>> => {
@@ -1072,7 +1058,7 @@ export function createResourceMigrationService(options: {
       }
       for (
         let pollAttempt = 0;
-        isTransferExecution(verificationExecution) &&
+        verificationExecution &&
         verificationExecution.phase !== "succeeded" &&
         pollAttempt < pollBudget;
         pollAttempt += 1
@@ -1097,11 +1083,8 @@ export function createResourceMigrationService(options: {
           }),
         );
       }
-      const verification = isTransferExecution(verificationExecution)
-        ? verificationExecution.phase === "succeeded"
-          ? verificationExecution.receipt
-          : undefined
-        : verificationExecution;
+      const verification =
+        verificationExecution?.phase === "succeeded" ? verificationExecution.receipt : undefined;
       if (!verification) throw new ResourceMigrationError("backend_unavailable");
       if (!verification.schema || !verification.rowCounts || !verification.checksums) {
         throw new ResourceMigrationError("verification_failed");
@@ -2174,6 +2157,19 @@ function isTransferExecution<Receipt>(
   value: Receipt | MigrationTransferExecution<Receipt> | undefined,
 ): value is MigrationTransferExecution<Receipt> {
   return typeof value === "object" && value !== null && "phase" in value;
+}
+
+/** Projects a stored transfer into its execution state while retaining the stored receipt shape. */
+function restoreTransferExecution<
+  Receipt extends TransferExportReceipt | TransferVerificationReceipt,
+>(
+  value: Receipt | MigrationTransferExecution<Receipt> | undefined,
+  operationId: string,
+): MigrationTransferExecution<Receipt> | undefined {
+  if (!value) return undefined;
+  if (!isTransferExecution(value)) return { phase: "succeeded", operationId, receipt: value };
+  if (value.operationId !== operationId) throw new ResourceMigrationError("migration_conflict");
+  return value;
 }
 
 function persistedCancellationExecution(value: unknown): MigrationCancellationExecution {
