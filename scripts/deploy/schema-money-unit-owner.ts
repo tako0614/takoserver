@@ -68,9 +68,9 @@ import {
 } from "./schema-money-unit-cutover.ts";
 import { exactV2MaintenanceModuleDigest } from "./schema-v2-existing-transition.ts";
 import { type DeployTarget, parseDeployTarget } from "./target.ts";
-import { probeMoneyCutoverFrozen, probeProduct } from "./worker.ts";
 import { prepareWorkerArtifact } from "./worker-artifact.ts";
 import { inspectLiveWorkerVersion, workerVersionIdentity } from "./worker-live.ts";
+import { probeMoneyCutoverFrozen, probeProduct } from "./worker-public-readback.ts";
 import {
   assertExactVersionBindingClosure,
   expectedExactBindingClosure,
