@@ -77,11 +77,6 @@ type lifecycleFailure struct {
 	code Code
 }
 
-type startResult struct {
-	id  int64
-	err error
-}
-
 func Run(options Options) error {
 	if options.In == nil || options.Out == nil || options.WorkerdBinary == "" {
 		return guardError(CodeInvalidInput, errors.New("input, output, and workerd binary are required"))
@@ -118,6 +113,7 @@ func Run(options Options) error {
 		return commandErr
 	}
 
+	var lastRequestID, startRequestID int64
 	for {
 		select {
 		case event, ok := <-inputEvents:
@@ -151,7 +147,7 @@ func Run(options Options) error {
 				_ = writer.sendAndWait(reply{ID: request.ID, Kind: "error", Code: code})
 				return err
 			}
-			if err := controller.acceptID(request.ID); err != nil {
+			if err := validateRequestID(lastRequestID, request.ID); err != nil {
 				code := errorCode(err, CodeInvalidID)
 				cleanupErr := controller.stopAndReap(code)
 				if cleanupErr != nil {
@@ -160,6 +156,7 @@ func Run(options Options) error {
 				_ = writer.sendAndWait(reply{ID: request.ID, Kind: "error", Code: code})
 				return err
 			}
+			lastRequestID = request.ID
 
 			switch request.Op {
 			case "register":
@@ -168,9 +165,12 @@ func Run(options Options) error {
 					err = writer.send(reply{ID: request.ID, Kind: "registered"})
 				}
 			case "start":
-				err = controller.start(request.ID, request.Identity, request.ConfigPath)
+				err = controller.start(request.Identity, request.ConfigPath)
 				// A start is acknowledged only from startResults, after the
 				// child has been created and the STOP/EOF race is resolved.
+				if err == nil {
+					startRequestID = request.ID
+				}
 			case "gateway":
 				err = controller.configureGateway(request.Identity, serviceGatewayDescriptor{
 					listenPath:       request.ListenPath,
@@ -202,7 +202,7 @@ func Run(options Options) error {
 
 		case failure := <-controller.failures:
 			cleanupErr := controller.stopAndReap(failure.code)
-			if writerErr := writer.sendAndWait(reply{ID: controller.lastIDValue(), Kind: "error", Code: failure.code}); writerErr != nil {
+			if writerErr := writer.sendAndWait(reply{ID: lastRequestID, Kind: "error", Code: failure.code}); writerErr != nil {
 				if cleanupErr != nil {
 					return cleanupErr
 				}
@@ -213,20 +213,31 @@ func Run(options Options) error {
 			}
 			return guardError(failure.code, nil)
 
-		case started := <-controller.startResults:
-			if started.err != nil {
-				return finishCommandFailure(started.id, errorCode(started.err, CodeChildStartFailed), started.err)
+		case startErr := <-controller.startResults:
+			if startErr != nil {
+				return finishCommandFailure(startRequestID, errorCode(startErr, CodeChildStartFailed), startErr)
 			}
 			if terminal := controller.terminalCode(); terminal != "" {
-				return finishCommandFailure(started.id, terminal, guardError(terminal, nil))
+				return finishCommandFailure(startRequestID, terminal, guardError(terminal, nil))
 			}
-			if err := writer.send(reply{ID: started.id, Kind: "started"}); err != nil {
+			if err := writer.send(reply{ID: startRequestID, Kind: "started"}); err != nil {
 				code := errorCode(err, CodeProtocolOutput)
 				_ = controller.stopAndReap(code)
 				return err
 			}
 		}
 	}
+}
+
+func validateRequestID(lastRequestID, id int64) error {
+	if id <= 0 || id > maxSafeInteger || (lastRequestID != 0 && id <= lastRequestID) {
+		return guardError(CodeInvalidID, errors.New("id must increase strictly"))
+	}
+	// A session can reach a second command only after registering.
+	if lastRequestID == 0 && id != 1 {
+		return guardError(CodeInvalidID, errors.New("register must use id 1"))
+	}
+	return nil
 }
 
 func validateExecutable(path string) error {
@@ -713,7 +724,6 @@ type controller struct {
 	journalToken  string
 	journalSender func(int64) error
 	journal       *journalStream
-	lastID        int64
 	deadlineAt    int64
 	until         int64
 	deadlineMono  time.Time
@@ -728,14 +738,14 @@ type controller struct {
 	gateways      []serviceGatewayDescriptor
 	gatewayGroup  *serviceGatewayGroup
 	failures      chan lifecycleFailure
-	startResults  chan startResult
+	startResults  chan error
 }
 
 func newController(binary string) *controller {
 	return &controller{
 		binary:       binary,
 		failures:     make(chan lifecycleFailure, 1),
-		startResults: make(chan startResult, 1),
+		startResults: make(chan error, 1),
 	}
 }
 
@@ -777,25 +787,6 @@ func (controller *controller) terminalCode() Code {
 	controller.mu.Lock()
 	defer controller.mu.Unlock()
 	return controller.terminalError
-}
-
-func (controller *controller) lastIDValue() int64 {
-	controller.mu.Lock()
-	defer controller.mu.Unlock()
-	return controller.lastID
-}
-
-func (controller *controller) acceptID(id int64) error {
-	controller.mu.Lock()
-	defer controller.mu.Unlock()
-	if id <= 0 || id > maxSafeInteger || (controller.lastID != 0 && id <= controller.lastID) {
-		return guardError(CodeInvalidID, errors.New("id must increase strictly"))
-	}
-	if !controller.registered && id != 1 {
-		return guardError(CodeInvalidID, errors.New("register must use id 1"))
-	}
-	controller.lastID = id
-	return nil
 }
 
 func (controller *controller) register(identity, journalToken string, deadlineAt, until int64) error {
@@ -847,7 +838,7 @@ func (controller *controller) register(identity, journalToken string, deadlineAt
 	return nil
 }
 
-func (controller *controller) start(id int64, identity, configPath string) error {
+func (controller *controller) start(identity, configPath string) error {
 	if !filepath.IsAbs(configPath) {
 		return guardError(CodeInvalidConfigPath, errors.New("config path must be absolute"))
 	}
@@ -895,7 +886,7 @@ func (controller *controller) start(id int64, identity, configPath string) error
 	go controller.spawnChild(configPath, attempt, gatewayGroup)
 
 	go func() {
-		controller.startResults <- startResult{id: id, err: <-attempt.result}
+		controller.startResults <- <-attempt.result
 	}()
 	return nil
 }
