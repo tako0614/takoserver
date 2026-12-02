@@ -20,6 +20,8 @@ import (
 )
 
 const testIdentity = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const testJournalToken = "123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"
+const testJournalPIDFile = "journal-child.pid"
 
 // TestMain is the explicit, internal child injection seam. The guard still
 // invokes this exact test binary as [binary, "serve", configPath]; no general
@@ -37,6 +39,23 @@ func TestMain(main *testing.M) {
 func runTestChild(markerPath string) error {
 	if !filepath.IsAbs(markerPath) {
 		return errors.New("test child marker must be absolute")
+	}
+	if filepath.Base(markerPath) == testJournalPIDFile {
+		// Wait for the test to observe START before writing the marker.
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			_, err := os.Stat(markerPath + ".emit")
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, os.ErrNotExist) || !time.Now().Before(deadline) {
+				return err
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if _, err := fmt.Fprintln(os.Stderr, journalMarkerPrefix+testJournalToken+":1"); err != nil {
+			return err
+		}
 	}
 	if err := os.WriteFile(markerPath, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		return err
@@ -260,28 +279,71 @@ func TestGuardRejectsLateAndOverLifetimeRenewal(t *testing.T) {
 }
 
 func TestGuardStopReapsCPUChildAndControllerEOFReapsCPUChild(t *testing.T) {
-	for _, mode := range []string{"stop", "eof"} {
-		t.Run(mode, func(t *testing.T) {
-			marker := filepath.Join(t.TempDir(), "child.pid")
+	for _, testCase := range []struct {
+		name    string
+		stop    bool
+		journal bool
+	}{
+		{name: "stop", stop: true},
+		{name: "eof"},
+		{name: "journal-stop", stop: true, journal: true},
+		{name: "journal-eof", journal: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			markerName := "child.pid"
+			registration := registrationFields(t, 5*time.Second, 10*time.Second)
+			if testCase.journal {
+				markerName = testJournalPIDFile
+				registration["journalToken"] = testJournalToken
+			}
+			marker := filepath.Join(t.TempDir(), markerName)
 			session := newTestSession(t)
-			session.send(t, registrationFields(t, 5*time.Second, 10*time.Second))
-			_ = session.reply(t)
+			t.Cleanup(session.closeInput)
+			session.send(t, registration)
+			if got := session.reply(t); got != (reply{ID: 1, Kind: "registered"}) {
+				t.Fatalf("register reply = %#v", got)
+			}
 			session.send(t, startFields(2, marker))
-			_ = session.reply(t)
-			pid := waitForPID(t, marker)
-			if mode == "stop" {
-				session.send(t, stopFields(3))
-				if got := session.reply(t); got.Kind != "stopped" {
-					t.Fatalf("stop reply = %#v", got)
+			if got := session.reply(t); got != (reply{ID: 2, Kind: "started"}) {
+				t.Fatalf("start reply = %#v", got)
+			}
+			if testCase.journal {
+				if err := os.WriteFile(marker+".emit", nil, 0o600); err != nil {
+					t.Fatal(err)
 				}
+			}
+			pid := waitForPID(t, marker)
+			if testCase.stop {
+				session.send(t, stopFields(3))
 			} else {
 				session.closeInput()
 			}
+			if testCase.journal {
+				line, err := readWithTimeout(session.output, 2*time.Second)
+				if err != nil {
+					t.Fatalf("journal reply: %v", err)
+				}
+				var got journalReply
+				if err := json.Unmarshal(line, &got); err != nil {
+					t.Fatalf("decode journal reply %q: %v", line, err)
+				}
+				if got != (journalReply{Kind: "journal", Sequence: 1}) {
+					t.Fatalf("journal reply = %#v", got)
+				}
+			}
+			if testCase.stop {
+				if got := session.reply(t); got != (reply{ID: 3, Kind: "stopped"}) {
+					t.Fatalf("stop reply = %#v", got)
+				}
+				if _, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("child pid %d remains at stop acknowledgement: %v", pid, err)
+				}
+			}
 			if err := session.wait(t); err != nil {
-				t.Fatalf("guard %s returned %v", mode, err)
+				t.Fatalf("guard %s returned %v", testCase.name, err)
 			}
 			if !waitForGone(pid) {
-				t.Fatalf("child pid %d remains after %s", pid, mode)
+				t.Fatalf("child pid %d remains after %s", pid, testCase.name)
 			}
 		})
 	}
