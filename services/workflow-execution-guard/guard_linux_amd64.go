@@ -1327,53 +1327,27 @@ func (controller *controller) spawnChild(
 		return
 	}
 
-	if journalToken == "" {
-		controller.mu.Lock()
-		stopped := controller.terminal
-		if !stopped {
-			controller.child = command.Process
-		}
-		controller.mu.Unlock()
-		if stopped {
-			killErr := killAndWait(command.Process)
-			attempt.setKillError(killErr)
-			if killErr != nil {
-				attempt.result <- guardError(CodeStopFailed, killErr)
-			} else {
-				attempt.result <- guardError(CodeStopped, nil)
-			}
-			close(attempt.done)
-			return
-		}
-		childOwnsGateways = true
-		attempt.result <- nil
-		waitErr := command.Wait()
-		controller.mu.Lock()
-		if controller.child == command.Process {
-			controller.child = nil
-		}
-		wasTerminal := controller.terminal
-		controller.mu.Unlock()
-		attempt.setWaitError(waitErr)
-		close(attempt.done)
-		if !wasTerminal {
-			controller.signal(CodeChildExited)
-		}
-		return
+	var stream *journalStream
+	if journalToken != "" {
+		// Close the parent's copy so the reader observes EOF after the child (and
+		// any direct descendants retaining the descriptor) releases its stderr.
+		_ = stderrWriter.Close()
+		stream = newJournalStream(journalToken, stderrReader)
 	}
 
-	// Close the parent's copy so the reader observes EOF after the child (and
-	// any direct descendants retaining the descriptor) releases its stderr.
-	_ = stderrWriter.Close()
-	stream := newJournalStream(journalToken, stderrReader)
 	controller.mu.Lock()
 	stopped := controller.terminal
-	controller.journal = stream
+	if stream != nil {
+		// STOP must join the journal even if it won before child publication.
+		controller.journal = stream
+	}
 	if !stopped {
 		controller.child = command.Process
 	}
 	controller.mu.Unlock()
-	go stream.run(controller.signal, journalSender)
+	if stream != nil {
+		go stream.run(controller.signal, journalSender)
+	}
 	if stopped {
 		killErr := killAndWait(command.Process)
 		attempt.setKillError(killErr)
@@ -1396,13 +1370,16 @@ func (controller *controller) spawnChild(
 	controller.mu.Unlock()
 	attempt.setWaitError(waitErr)
 	close(attempt.done)
-	if !wasTerminal {
+	if wasTerminal {
+		return
+	}
+	if stream != nil {
 		if journalErr := stream.wait(); journalErr != nil {
 			controller.signal(errorCode(journalErr, CodeProtocolJournal))
-		} else {
-			controller.signal(CodeChildExited)
+			return
 		}
 	}
+	controller.signal(CodeChildExited)
 }
 
 func killAndWait(process *os.Process) error {
