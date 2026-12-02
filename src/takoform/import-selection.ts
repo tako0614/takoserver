@@ -2,6 +2,11 @@ import type { TakoformV1Alpha3FormRef } from "../form-ref.ts";
 import type { TakoformBindingRef } from "../interface-ref.ts";
 import { canonicalJson, isJsonObject, isSha256Digest } from "../json.ts";
 import type { ProviderOffering } from "../provider-port.ts";
+import {
+  validateBindingRef,
+  validateFormRef,
+  validateTechnicalOffering,
+} from "./selection-offering-validation.ts";
 
 /**
  * The immutable placement/adoption proof retained for an import operation.
@@ -15,7 +20,6 @@ export const TAKOFORM_IMPORT_SELECTION_VERSION = "takoserver.takoform-import-sel
 export const MAX_TAKOFORM_IMPORT_SELECTION_BYTES = 131_072;
 
 const MAX_SELECTION_RELATIONS = 128;
-const MAX_SELECTION_ITEMS = 128;
 
 export interface TakoformImportSelectionDeployment {
   readonly id: string;
@@ -144,7 +148,7 @@ function validateSelection(value: unknown): asserts value is TakoformImportSelec
   identifier(value.providerPackRef);
   identifier(value.providerInstallationRef);
   identifier(value.nativeId);
-  validateTechnicalOffering(value.technicalOffering);
+  validateTechnicalOffering(value.technicalOffering, invalid);
   validatePlacement(value.placement);
   if (value.incumbent !== undefined) validateDeployment(value.incumbent);
   validateRelations(value.relations);
@@ -162,35 +166,6 @@ function validatePlacement(value: unknown): asserts value is TakoformImportSelec
     return;
   }
   invalid();
-}
-
-function validateTechnicalOffering(value: unknown): asserts value is ProviderOffering {
-  if (!isJsonObject(value)) invalid();
-  exactKeys(value, [
-    "bindingRefs",
-    "capabilities",
-    "displayName",
-    "form",
-    "id",
-    "kind",
-    "providedInterfaces",
-    "regions",
-  ]);
-  identifier(value.id);
-  boundedString(value.kind, 1, 128);
-  boundedString(value.displayName, 1, 512);
-  validateFormRef(value.form);
-  stringArray(value.capabilities, ["create", "update", "delete", "import", "observe"]);
-  if (value.regions !== undefined) stringArray(value.regions);
-  if (
-    !Array.isArray(value.providedInterfaces) ||
-    value.providedInterfaces.length > MAX_SELECTION_ITEMS
-  )
-    invalid();
-  for (const item of value.providedInterfaces) validateInterfaceRef(item);
-  if (!Array.isArray(value.bindingRefs) || value.bindingRefs.length > MAX_SELECTION_ITEMS)
-    invalid();
-  for (const item of value.bindingRefs) validateBindingRef(item);
 }
 
 function validateRelations(value: unknown): TakoformImportSelectionRelation[] {
@@ -218,13 +193,13 @@ function validateRelation(value: unknown): asserts value is TakoformImportSelect
   ]);
   boundedString(value.resource.apiVersion, 1, 320);
   boundedString(value.resource.kind, 1, 128);
-  validateFormRef(value.resource.formRef);
+  validateFormRef(value.resource.formRef, invalid);
   boundedString(value.resource.name, 1, 128);
   boundedString(value.resource.space, 1, 255);
   identifier(value.resource.uid);
   boundedString(value.resource.generation, 1, 128);
   boundedString(value.resource.revision, 1, 128);
-  if (value.bindingRef !== undefined) validateBindingRef(value.bindingRef);
+  if (value.bindingRef !== undefined) validateBindingRef(value.bindingRef, invalid);
   if (value.deployment !== undefined) validateDeployment(value.deployment);
 }
 
@@ -255,45 +230,6 @@ function validateDeployment(value: unknown): asserts value is TakoformImportSele
     )
   )
     invalid();
-}
-
-function validateFormRef(value: unknown): asserts value is TakoformV1Alpha3FormRef {
-  if (!isJsonObject(value)) invalid();
-  exactKeys(value, ["apiVersion", "definitionVersion", "kind", "schemaDigest"]);
-  boundedString(value.apiVersion, 1, 320);
-  boundedString(value.definitionVersion, 1, 128);
-  boundedString(value.kind, 1, 128);
-  if (!isSha256Digest(value.schemaDigest)) invalid();
-}
-
-function validateInterfaceRef(value: unknown): void {
-  if (!isJsonObject(value)) invalid();
-  exactKeys(value, ["apiVersion", "name", "schemaDigest", "version"]);
-  if (value.apiVersion !== "interfaces.takoform.com/v1alpha1") invalid();
-  boundedString(value.name, 1, 255);
-  boundedString(value.version, 1, 128);
-  if (!isSha256Digest(value.schemaDigest)) invalid();
-}
-
-function validateBindingRef(value: unknown): asserts value is TakoformBindingRef {
-  if (!isJsonObject(value)) invalid();
-  exactKeys(value, ["apiVersion", "name", "schemaDigest", "version"]);
-  if (
-    value.apiVersion !== "bindings.takoform.com/v1alpha1" &&
-    value.apiVersion !== "bindings.takoform.com/v1alpha2"
-  )
-    invalid();
-  boundedString(value.name, 1, 255);
-  boundedString(value.version, 1, 128);
-  if (!isSha256Digest(value.schemaDigest)) invalid();
-}
-
-function stringArray(value: unknown, allowed?: readonly string[]): void {
-  if (!Array.isArray(value) || value.length > MAX_SELECTION_ITEMS) invalid();
-  for (const item of value) {
-    boundedString(item, 1, 255);
-    if (allowed && !allowed.includes(item)) invalid();
-  }
 }
 
 function identifier(value: unknown): asserts value is string {

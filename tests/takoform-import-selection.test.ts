@@ -3,6 +3,7 @@ import type { ProviderOffering } from "../src/provider-port.ts";
 import {
   encodeTakoformApplySelection,
   parseTakoformApplySelection,
+  TAKOFORM_APPLY_SELECTION_VERSION,
 } from "../src/takoform/apply-selection.ts";
 import {
   encodeTakoformImportSelection,
@@ -141,6 +142,35 @@ describe("Takoform import selection codec", () => {
         `{"kind":"intrinsic","version":"${TAKOFORM_IMPORT_SELECTION_VERSION}","nativeId":"native-worker","padding":"${"x".repeat(131_072)}"}`,
       ),
     ).toThrow("invalid import selection");
+  });
+
+  test("rejects malformed provider offerings before canonicality in both lanes", () => {
+    const apply = encodeTakoformApplySelection({
+      version: TAKOFORM_APPLY_SELECTION_VERSION,
+      kind: "provider",
+      providerPackRef: provider.providerPackRef,
+      providerInstallationRef: provider.providerInstallationRef,
+      technicalOffering: offering,
+      relations: [],
+    });
+    const malformedOfferings = [
+      { ...offering, capabilities: ["unknown"] },
+      { ...offering, form: { ...FORM_REF, schemaDigest: "invalid" } },
+      { ...offering, providedInterfaces: [{}] },
+      { ...offering, bindingRefs: [{}] },
+    ];
+    for (const [lane, parse, encoded] of [
+      ["apply", parseTakoformApplySelection, apply],
+      ["import", parseTakoformImportSelection, encodeTakoformImportSelection(provider)],
+    ] as const) {
+      const selection = parse(encoded);
+      expect(selection.kind).toBe("provider");
+      expect(() => parse(` ${encoded}`)).toThrow(new Error(`noncanonical ${lane} selection`));
+      for (const technicalOffering of malformedOfferings) {
+        const noncanonical = ` ${JSON.stringify({ ...selection, technicalOffering })}`;
+        expect(() => parse(noncanonical)).toThrow(new Error(`invalid ${lane} selection`));
+      }
+    }
   });
 
   test("requires an explicit native claim and allows inherited placement", () => {
