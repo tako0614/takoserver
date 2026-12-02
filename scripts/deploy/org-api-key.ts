@@ -14,7 +14,7 @@ import {
 import { type CommandResult, requireEnvironment, runCommand } from "./process.ts";
 import { type DeployEnvironment, qualifySource } from "./qualification.ts";
 import type { DeployTarget } from "./target.ts";
-import { probeProduct } from "./worker.ts";
+import { probeProduct } from "./worker-public-readback.ts";
 
 /**
  * Durable organization API keys, minted through operator authority.
