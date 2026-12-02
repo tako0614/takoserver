@@ -427,12 +427,7 @@ export function parseHostedPricing(raw?: string): HostedPricing | undefined {
   }
 }
 
-/**
- * Reads an already persisted immutable pricing snapshot against the explicit
- * reviewed revision registry. Never use this for admission/configuration or to
- * register caller-supplied history. The caller must still compare the complete
- * compiled snapshot with its persisted bytes and preserve its original custody.
- */
+/** Compiles the authoring input from a retained snapshot against its reviewed revision. */
 export function parsePersistedHostedPricing(
   raw: string | undefined,
   expectedRevision: string,
@@ -460,6 +455,20 @@ export function parsePersistedHostedPricing(
   } catch {
     throw new HostedPricingError();
   }
+}
+
+/** Validates a complete retained snapshot, decoding its envelope before reading its revision. */
+export function readPersistedHostedPricingSnapshot(
+  snapshotJson: string,
+  readExpectedRevision: () => string,
+): HostedPricing | undefined {
+  const snapshot = JSON.parse(snapshotJson) as HostedPricing;
+  const parsed = parsePersistedHostedPricing(
+    snapshot.environment.TAKOSERVER_HOSTED_PRICING,
+    readExpectedRevision(),
+  );
+  if (!parsed || canonicalJson(parsed) !== canonicalJson(snapshot)) return undefined;
+  return parsed;
 }
 
 /** Ensures the preview table, embedded billing tariff, and runtime tariff still agree. */

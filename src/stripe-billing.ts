@@ -4,7 +4,7 @@ import {
   assertHostedBillingFinancialRealmPersisted,
   type HostedBillingFinancialRealm,
 } from "./hosted-billing-realm.ts";
-import { type HostedPricing, parsePersistedHostedPricing } from "./hosted-pricing.ts";
+import { type HostedPricing, readPersistedHostedPricingSnapshot } from "./hosted-pricing.ts";
 import { canonicalJson } from "./json.ts";
 import { stripeRefundSource } from "./ledger.ts";
 import { MoneyError, minorToMicros } from "./money.ts";
@@ -381,13 +381,10 @@ export function createStripeBilling(options: {
       }
     };
     for (const row of snapshots) {
-      const snapshot = JSON.parse(String(row.config_json)) as HostedPricing;
-      const parsed = parsePersistedHostedPricing(
-        snapshot.environment.TAKOSERVER_HOSTED_PRICING,
+      const parsed = readPersistedHostedPricingSnapshot(String(row.config_json), () =>
         String(row.revision),
       );
-      if (!parsed || canonicalJson(parsed) !== canonicalJson(snapshot))
-        throw new StripeBillingError("pricing_revision_conflict");
+      if (!parsed) throw new StripeBillingError("pricing_revision_conflict");
       const historicalRevision = String(
         parseBillingConfig(parsed.environment.TAKOSERVER_BILLING_CONFIG)?.revision ?? "",
       );
@@ -410,13 +407,8 @@ export function createStripeBilling(options: {
       [revision],
     );
     if (!rows[0]) refuse("pricing_revision_unavailable");
-    const snapshot = JSON.parse(String(rows[0].config_json)) as HostedPricing;
-    const parsed = parsePersistedHostedPricing(
-      snapshot.environment.TAKOSERVER_HOSTED_PRICING,
-      revision,
-    );
-    if (!parsed || canonicalJson(parsed) !== canonicalJson(snapshot))
-      refuse("pricing_revision_conflict");
+    const parsed = readPersistedHostedPricingSnapshot(String(rows[0].config_json), () => revision);
+    if (!parsed) refuse("pricing_revision_conflict");
     return parsed;
   }
   /** Read only the already-retained tariff and price identity; ready() would write. */
