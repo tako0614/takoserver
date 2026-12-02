@@ -109,6 +109,16 @@ func Run(options Options) error {
 		writer.stop()
 	}()
 
+	finishCommandFailure := func(id int64, code Code, commandErr error) error {
+		if cleanupErr := controller.stopAndReap(code); cleanupErr != nil {
+			return cleanupErr
+		}
+		if writerErr := writer.sendAndWait(reply{ID: id, Kind: "error", Code: code}); writerErr != nil {
+			return writerErr
+		}
+		return commandErr
+	}
+
 	for {
 		select {
 		case event, ok := <-inputEvents:
@@ -188,15 +198,7 @@ func Run(options Options) error {
 				err = guardError(CodeInvalidFrame, errors.New("unsupported operation"))
 			}
 			if err != nil {
-				code := errorCode(err, CodeInvalidFrame)
-				cleanupErr := controller.stopAndReap(code)
-				if cleanupErr != nil {
-					return cleanupErr
-				}
-				if writerErr := writer.sendAndWait(reply{ID: request.ID, Kind: "error", Code: code}); writerErr != nil {
-					return writerErr
-				}
-				return err
+				return finishCommandFailure(request.ID, errorCode(err, CodeInvalidFrame), err)
 			}
 
 		case failure := <-controller.failures:
@@ -214,25 +216,10 @@ func Run(options Options) error {
 
 		case started := <-controller.startResults:
 			if started.err != nil {
-				code := errorCode(started.err, CodeChildStartFailed)
-				cleanupErr := controller.stopAndReap(code)
-				if cleanupErr != nil {
-					return cleanupErr
-				}
-				if writerErr := writer.sendAndWait(reply{ID: started.id, Kind: "error", Code: code}); writerErr != nil {
-					return writerErr
-				}
-				return started.err
+				return finishCommandFailure(started.id, errorCode(started.err, CodeChildStartFailed), started.err)
 			}
 			if terminal := controller.terminalCode(); terminal != "" {
-				cleanupErr := controller.stopAndReap(terminal)
-				if cleanupErr != nil {
-					return cleanupErr
-				}
-				if writerErr := writer.sendAndWait(reply{ID: started.id, Kind: "error", Code: terminal}); writerErr != nil {
-					return writerErr
-				}
-				return guardError(terminal, nil)
+				return finishCommandFailure(started.id, terminal, guardError(terminal, nil))
 			}
 			if err := writer.send(reply{ID: started.id, Kind: "started"}); err != nil {
 				code := errorCode(err, CodeProtocolOutput)
