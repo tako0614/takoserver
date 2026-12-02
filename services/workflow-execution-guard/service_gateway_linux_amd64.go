@@ -39,8 +39,13 @@ type serviceGatewayDescriptor struct {
 	listenPath       string
 	upstreamPath     string
 	unavailableToken string
-	listenRoot       privateDirectory
-	upstreamRoot     privateDirectory
+}
+
+// The gateway group uses the private directory identities captured at START.
+type validatedServiceGatewayDescriptor struct {
+	serviceGatewayDescriptor
+	listenRoot   privateDirectory
+	upstreamRoot privateDirectory
 }
 
 type ownedUnixSocket struct {
@@ -51,7 +56,7 @@ type ownedUnixSocket struct {
 }
 
 type serviceGatewayGroup struct {
-	descriptors []serviceGatewayDescriptor
+	descriptors []validatedServiceGatewayDescriptor
 	context     context.Context
 	cancel      context.CancelFunc
 	onFailure   func()
@@ -73,7 +78,7 @@ type serviceGatewayGroup struct {
 func validateServiceGatewaySet(
 	configPath string,
 	descriptors []serviceGatewayDescriptor,
-) ([]serviceGatewayDescriptor, error) {
+) ([]validatedServiceGatewayDescriptor, error) {
 	if len(descriptors) == 0 || len(descriptors) > MaxServiceGateways {
 		return nil, guardError(CodeInvalidGateway, errors.New("service gateway count is invalid"))
 	}
@@ -89,7 +94,7 @@ func validateServiceGatewaySet(
 		return nil, guardError(CodeInvalidGateway, err)
 	}
 
-	validated := make([]serviceGatewayDescriptor, 0, len(descriptors))
+	validated := make([]validatedServiceGatewayDescriptor, 0, len(descriptors))
 	listenPaths := make(map[string]struct{}, len(descriptors))
 	runSocketPath := filepath.Join(configRoot.path, "run.sock")
 	for _, descriptor := range descriptors {
@@ -121,9 +126,11 @@ func validateServiceGatewaySet(
 		if err := validateExistingUpstreamSocket(descriptor.upstreamPath); err != nil {
 			return nil, guardError(CodeInvalidGateway, err)
 		}
-		descriptor.listenRoot = configRoot
-		descriptor.upstreamRoot = upstreamRoot
-		validated = append(validated, descriptor)
+		validated = append(validated, validatedServiceGatewayDescriptor{
+			serviceGatewayDescriptor: descriptor,
+			listenRoot:               configRoot,
+			upstreamRoot:             upstreamRoot,
+		})
 	}
 	return validated, nil
 }
@@ -213,12 +220,12 @@ func (socket ownedUnixSocket) removeIfOwned() error {
 }
 
 func newServiceGatewayGroup(
-	descriptors []serviceGatewayDescriptor,
+	descriptors []validatedServiceGatewayDescriptor,
 	onFailure func(),
 ) *serviceGatewayGroup {
 	groupContext, cancel := context.WithCancel(context.Background())
 	return &serviceGatewayGroup{
-		descriptors: append([]serviceGatewayDescriptor(nil), descriptors...),
+		descriptors: append([]validatedServiceGatewayDescriptor(nil), descriptors...),
 		context:     groupContext,
 		cancel:      cancel,
 		onFailure:   onFailure,
@@ -280,7 +287,7 @@ func (group *serviceGatewayGroup) failStart(cause error) error {
 }
 
 func (group *serviceGatewayGroup) accept(
-	descriptor serviceGatewayDescriptor,
+	descriptor validatedServiceGatewayDescriptor,
 	listener *net.UnixListener,
 ) {
 	defer group.waitGroup.Done()
@@ -301,7 +308,7 @@ func (group *serviceGatewayGroup) accept(
 }
 
 func (group *serviceGatewayGroup) admit(
-	descriptor serviceGatewayDescriptor,
+	descriptor validatedServiceGatewayDescriptor,
 	client *net.UnixConn,
 ) {
 	group.mu.Lock()
@@ -326,7 +333,7 @@ func (group *serviceGatewayGroup) admit(
 }
 
 func (group *serviceGatewayGroup) forward(
-	descriptor serviceGatewayDescriptor,
+	descriptor validatedServiceGatewayDescriptor,
 	client *net.UnixConn,
 ) {
 	var upstream net.Conn
