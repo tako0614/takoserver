@@ -304,6 +304,40 @@ func readFrame(reader *bufio.Reader) ([]byte, error) {
 	}
 }
 
+type frameFieldSet struct {
+	required []string
+	optional []string
+}
+
+var commonFrameFields = []string{"id", "op", "identity"}
+
+var frameFieldsByOperation = map[string]frameFieldSet{
+	"register": {
+		required: []string{"deadlineAt", "until"},
+		optional: []string{"journalToken"},
+	},
+	"extend":  {required: []string{"until"}},
+	"start":   {required: []string{"configPath"}},
+	"gateway": {required: []string{"listenPath", "upstreamPath", "unavailableToken"}},
+	"stop":    {},
+}
+
+// Unknown fields are rejected before the decoder recovers the request ID.
+var knownFrameFields = func() map[string]bool {
+	fields := make(map[string]bool)
+	for _, field := range commonFrameFields {
+		fields[field] = true
+	}
+	for _, shape := range frameFieldsByOperation {
+		for _, names := range [][]string{shape.required, shape.optional} {
+			for _, field := range names {
+				fields[field] = true
+			}
+		}
+	}
+	return fields
+}()
+
 func decodeRequest(raw []byte) (request, error) {
 	var result request
 	if len(raw) == 0 || len(raw) > MaxFrameBytes {
@@ -319,7 +353,7 @@ func decodeRequest(raw []byte) (request, error) {
 		return result, guardError(CodeInvalidFrame, errors.New("frame has trailing data"))
 	}
 	for key := range fields {
-		if !isFrameField(key) {
+		if !knownFrameFields[key] {
 			return result, guardError(CodeInvalidFrame, errors.New("unknown frame field"))
 		}
 	}
@@ -394,42 +428,25 @@ func decodeRequest(raw []byte) (request, error) {
 	return result, nil
 }
 
-func isFrameField(field string) bool {
-	switch field {
-	case "id", "op", "identity", "deadlineAt", "until", "configPath", "journalToken", "listenPath", "upstreamPath", "unavailableToken":
-		return true
-	default:
-		return false
-	}
-}
-
 func requireFrameFields(fields map[string]json.RawMessage, op string) error {
-	want := map[string]bool{"id": true, "op": true, "identity": true}
-	switch op {
-	case "register":
-		want["deadlineAt"], want["until"] = true, true
-	case "extend":
-		want["until"] = true
-	case "start":
-		want["configPath"] = true
-	case "gateway":
-		want["listenPath"], want["upstreamPath"], want["unavailableToken"] = true, true, true
-	case "stop":
-	default:
+	shape, ok := frameFieldsByOperation[op]
+	if !ok {
 		return guardError(CodeInvalidFrame, errors.New("unsupported operation"))
 	}
-	expectedFields := len(want)
-	if op == "register" {
-		if _, ok := fields["journalToken"]; ok {
+	expectedFields := len(commonFrameFields) + len(shape.required)
+	for _, field := range shape.optional {
+		if _, ok := fields[field]; ok {
 			expectedFields++
 		}
 	}
 	if len(fields) != expectedFields {
 		return guardError(CodeInvalidFrame, errors.New("wrong frame fields"))
 	}
-	for key := range want {
-		if _, ok := fields[key]; !ok {
-			return guardError(CodeInvalidFrame, errors.New("missing frame field"))
+	for _, required := range [][]string{commonFrameFields, shape.required} {
+		for _, field := range required {
+			if _, ok := fields[field]; !ok {
+				return guardError(CodeInvalidFrame, errors.New("missing frame field"))
+			}
 		}
 	}
 	return nil
