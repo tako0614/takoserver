@@ -991,6 +991,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/apply-selection.ts",
       "src/takoform/dependency-fence.ts",
       "src/takoform/import-selection.ts",
+      "src/takoform/inventory-store.ts",
       "src/takoform/limits.ts",
       "src/takoform/replay-store.ts",
       "src/takoform/selection-offering-validation.ts",
@@ -1009,6 +1010,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/runtime-input-seal-keyring.ts",
       "src/stripe-settlement.ts",
       "src/takoform-v2/private-inputs.ts",
+      "src/takoform/inventory-store.ts",
       "src/takoform/replay-store.ts",
       "src/takoform/store.ts",
     ]);
