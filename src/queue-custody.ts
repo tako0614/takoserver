@@ -1,5 +1,10 @@
 import type { Sql, SqlParam, SqlStatement } from "./ports.ts";
 import { V2_QUEUE_ID_PREFIX } from "./queue-v2-identity.ts";
+import {
+  V2_QUEUE_CLAIM_SQL,
+  type V2QueueOperationClaim,
+  v2QueueOperationClaimParams,
+} from "./queue-v2-operation-claim.ts";
 
 const MAX_MESSAGE_BYTES = 127_000;
 const MAX_BATCH_MESSAGES = 100;
@@ -260,21 +265,7 @@ export interface QueueCustody {
     readonly consumerId: string;
     readonly generation: number;
     readonly limit?: number;
-    readonly operationClaim: {
-      readonly operationId: string;
-      readonly leaseToken: string;
-      readonly resourceUid: string;
-      readonly principal: string;
-      readonly form: string;
-      readonly space: string;
-      readonly name: string;
-      readonly backendId: string;
-      readonly targetKey: string;
-      readonly backendKey: string;
-      readonly action: string;
-      readonly generation: number;
-      readonly specJson: string;
-    };
+    readonly operationClaim: V2QueueOperationClaim;
   }): Promise<QueueCustodyRetirementStatus>;
   finishRetirement(input: {
     readonly queueId: string;
@@ -290,9 +281,6 @@ export interface QueueCustodyOptions {
   readonly randomId?: () => string;
 }
 
-type V2ReapClaim = Parameters<QueueCustody["reapRetiredV2"]>[0]["operationClaim"];
-const V2_REAP_DB_NOW = `(CAST(strftime('%s', 'now') AS INTEGER) * 1000
-  + CAST(substr(strftime('%f', 'now'), 4, 3) AS INTEGER))`;
 const V2_QUEUE_FORM = "https://edge.forms.takoform.com/forms/AtLeastOnceQueue/0.2.0/";
 const V2_VERSION_FORM = "https://edge.forms.takoform.com/forms/WorkerVersion/0.5.0/";
 const V2_QUEUE_BACKEND = "selfhost-v2-at-least-once-queue-sql-v1";
@@ -492,45 +480,10 @@ const V2_SOURCE_QUEUE_BATCH_GUARD = `EXISTS (
 // This SELECT runs as the first statement of the same atomic Sql.batch as
 // all message/notice writes. A false claim deliberately raises a SQLite
 // malformed-JSON error, rolling the batch back before any custody mutation.
-const V2_REAP_GUARD_SQL = `SELECT CASE WHEN EXISTS (
-  SELECT 1 FROM tf_v2_operations op
-  JOIN tf_v2_resources resource ON resource.uid = op.resource_uid
-  WHERE op.id = ? AND op.lease_token = ? AND op.resource_uid = ?
-    AND op.principal = ? AND op.backend_id = ? AND op.target_key = ?
-    AND op.backend_key = ? AND op.action = ? AND op.generation = ?
-    AND op.accepted_spec_json = ? AND op.status = 'reconciling'
-    AND op.dispatch_possible = 1 AND op.lease_until_ms > ${V2_REAP_DB_NOW}
-    AND resource.uid = ? AND resource.principal = ? AND resource.form_url = ?
-    AND resource.space = ? AND resource.name = ?
-    AND resource.backend_id = ? AND resource.target_key = ?
-    AND resource.generation = op.generation AND resource.spec_json = op.accepted_spec_json
-    AND resource.last_operation = op.id AND resource.busy_operation = op.id
-    AND resource.deleted_at IS NULL
-) THEN 1 ELSE json_extract('{', '$') END AS authorized`;
+const V2_REAP_GUARD_SQL = `SELECT CASE WHEN ${V2_QUEUE_CLAIM_SQL} THEN 1 ELSE json_extract('{', '$') END AS authorized`;
 
-function v2ReapGuard(claim: V2ReapClaim): SqlStatement {
-  return {
-    sql: V2_REAP_GUARD_SQL,
-    params: [
-      claim.operationId,
-      claim.leaseToken,
-      claim.resourceUid,
-      claim.principal,
-      claim.backendId,
-      claim.targetKey,
-      claim.backendKey,
-      claim.action,
-      claim.generation,
-      claim.specJson,
-      claim.resourceUid,
-      claim.principal,
-      claim.form,
-      claim.space,
-      claim.name,
-      claim.backendId,
-      claim.targetKey,
-    ],
-  };
+function v2ReapGuard(claim: V2QueueOperationClaim): SqlStatement {
+  return { sql: V2_REAP_GUARD_SQL, params: v2QueueOperationClaimParams(claim) };
 }
 
 /**
@@ -788,7 +741,7 @@ export function createQueueCustody(options: QueueCustodyOptions): QueueCustody {
     identity: Pick<QueueCustodyConsumerGeneration, "queueId" | "consumerId" | "generation">,
     millis: number,
     limit: number,
-    v2OperationClaim?: V2ReapClaim,
+    v2OperationClaim?: V2QueueOperationClaim,
   ): Promise<boolean> => {
     const rows = await sql.query(
       `SELECT message_id, enqueued_at_ms, visible_at_ms, expires_at_ms,
