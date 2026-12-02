@@ -47,6 +47,7 @@ import {
   validatePaymentSettings,
 } from "./payment-settings.ts";
 import type { Clock, Sql } from "./ports.ts";
+import { parseStrictJson } from "./strict-json.ts";
 import type { SelectedSubscriptionStartEconomicR1 } from "./stripe-billing.ts";
 import { assertStripeBillingSchema, createStripeBilling } from "./stripe-billing.ts";
 import type { StripeBillingClient } from "./stripe-billing-client.ts";
@@ -103,6 +104,65 @@ export interface HostedOnDemandConfiguration {
     readonly cancelUrl: string;
   };
   readonly setupDisclosureRevision: string;
+}
+
+/** Parses the optional Hosted on-demand JSON supplied at runtime startup. */
+export function parseHostedOnDemandEnvironment(
+  raw: string | undefined,
+  canonicalHostedBilling: boolean,
+): HostedOnDemandConfiguration | undefined {
+  if (raw === undefined) return undefined;
+  if (!canonicalHostedBilling) {
+    throw new TypeError("TAKOSERVER_HOSTED_BILLING_ON_DEMAND requires canonical-test");
+  }
+  try {
+    if (typeof raw !== "string") throw new TypeError();
+    const bytes = new TextEncoder().encode(raw);
+    const value = parseStrictJson(bytes, bytes.byteLength);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new TypeError();
+    const fields = value as Record<string, unknown>;
+    if (
+      Object.keys(fields).length !== 3 ||
+      !["terms", "cardSetupReturnUrls", "setupDisclosureRevision"].every((key) =>
+        Object.hasOwn(fields, key),
+      ) ||
+      typeof fields.setupDisclosureRevision !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(fields.setupDisclosureRevision)
+    )
+      throw new TypeError();
+    const terms = parseOrgOnDemandTerms(fields.terms);
+    const urls = fields.cardSetupReturnUrls;
+    if (typeof urls !== "object" || urls === null || Array.isArray(urls)) throw new TypeError();
+    const returns = urls as Record<string, unknown>;
+    if (
+      Object.keys(returns).length !== 2 ||
+      !["successUrl", "cancelUrl"].every((key) => Object.hasOwn(returns, key))
+    )
+      throw new TypeError();
+    const returnUrl = (value: unknown): string => {
+      if (typeof value !== "string" || value.length > 2048) throw new TypeError();
+      const parsed = new URL(value);
+      if (
+        parsed.protocol !== "https:" ||
+        parsed.username ||
+        parsed.password ||
+        parsed.hash ||
+        [...parsed.searchParams.keys()].some((key) => /secret|token/iu.test(key))
+      )
+        throw new TypeError();
+      return value;
+    };
+    const successUrl = returnUrl(returns.successUrl);
+    const cancelUrl = returnUrl(returns.cancelUrl);
+    if (new URL(successUrl).origin !== new URL(cancelUrl).origin) throw new TypeError();
+    return Object.freeze({
+      terms,
+      cardSetupReturnUrls: Object.freeze({ successUrl, cancelUrl }),
+      setupDisclosureRevision: fields.setupDisclosureRevision,
+    });
+  } catch {
+    throw new TypeError("TAKOSERVER_HOSTED_BILLING_ON_DEMAND must be complete valid JSON");
+  }
 }
 
 function resolveOnDemandConfiguration(value: HostedOnDemandConfiguration): {
