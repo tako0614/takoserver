@@ -8,6 +8,7 @@ import {
   HostedPricingError,
   parseHostedPricing,
   parsePersistedHostedPricing,
+  readPersistedHostedPricingSnapshot,
 } from "../src/hosted-pricing.ts";
 
 function sharedAuthoring(sourcePath = "../config/shared-hosted-pricing.json") {
@@ -417,6 +418,50 @@ describe("hosted pricing runtime policy", () => {
     expect(parsePersistedHostedPricing(undefined, "absent")).toBeUndefined();
     expect(() =>
       parsePersistedHostedPricing('{"authoringVersion":2,"authoringVersion":2}', "absent"),
+    ).toThrow(HostedPricingError);
+  });
+
+  test("validates the complete persisted v1 and v2 snapshots", () => {
+    for (const authored of [authoring(), sharedAuthoring()]) {
+      const revision = () => authored.billingConfig.revision;
+      const expected = compilePricingAuthoring(authored);
+      const { hostedPlanTable, ...rest } = expected;
+      const snapshot = { hostedPlanTable, ...rest };
+      expect(
+        readPersistedHostedPricingSnapshot(JSON.stringify(snapshot, null, 2), revision),
+      ).toEqual(expected);
+      expect(
+        readPersistedHostedPricingSnapshot(
+          JSON.stringify({ ...snapshot, hostedPlanTable: { ...hostedPlanTable, plans: [] } }),
+          revision,
+        ),
+      ).toBeUndefined();
+      expect(
+        readPersistedHostedPricingSnapshot(
+          JSON.stringify({ ...snapshot, stripeMonthlyReview: [] }),
+          revision,
+        ),
+      ).toBeUndefined();
+      expect(() =>
+        readPersistedHostedPricingSnapshot(JSON.stringify(snapshot), () => "wrong-revision"),
+      ).toThrow(HostedPricingError);
+    }
+  });
+
+  test("preserves the recorded parse outcomes and reads the revision after the envelope", () => {
+    const unreadableRevision = () => {
+      throw new Error("revision was read before the stored envelope");
+    };
+    expect(() => readPersistedHostedPricingSnapshot("{", unreadableRevision)).toThrow(SyntaxError);
+    expect(() => readPersistedHostedPricingSnapshot("{}", unreadableRevision)).toThrow(TypeError);
+    expect(
+      readPersistedHostedPricingSnapshot('{"environment":{}}', () => "unused"),
+    ).toBeUndefined();
+    expect(() =>
+      readPersistedHostedPricingSnapshot(
+        JSON.stringify({ environment: { TAKOSERVER_HOSTED_PRICING: "{" } }),
+        () => "unused",
+      ),
     ).toThrow(HostedPricingError);
   });
 
