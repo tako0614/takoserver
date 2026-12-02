@@ -7,7 +7,7 @@ import {
   parseHostedBrowserBillingScope,
   sameHostedBrowserBillingScope,
 } from "./financial-hosted-browser-continuation.ts";
-import { invokeCaptured } from "./financial-hosted-captured-method.ts";
+import { captureOwnMethod, invokeCaptured } from "./financial-hosted-captured-method.ts";
 import type { Checkout } from "./payment-checkout-port.ts";
 import { MAX_JSON_REQUEST_BODY_BYTES, readBoundedRequestBody } from "./request-body.ts";
 import { SHARED_AUTH_STAGING_PROFILE } from "./shared-auth-oidc-client.ts";
@@ -26,16 +26,6 @@ export class FinancialHostedBrowserSelectionUnavailable extends Error {
 
 function unavailable(): never {
   throw new FinancialHostedBrowserSelectionUnavailable();
-}
-
-function ownMethod<Receiver extends object, Name extends keyof Receiver>(
-  receiver: Receiver,
-  name: Name,
-): Receiver[Name] {
-  const descriptor = Object.getOwnPropertyDescriptor(receiver, name);
-  if (!descriptor || !("value" in descriptor) || typeof descriptor.value !== "function")
-    unavailable();
-  return descriptor.value as Receiver[Name];
 }
 
 interface Held {
@@ -115,13 +105,15 @@ function assertRequest(held: Held): void {
     request.headers.has("authorization") ||
     /(?:^|;)\s*takoserver_session\s*=/iu.test(request.headers.get("cookie") ?? "") ||
     !/(?:^|;)\s*__Host-takoserver_shared_session=/u.test(request.headers.get("cookie") ?? "") ||
-    ownMethod(held.sharedAuth, "authenticate") !== held.authenticate ||
-    ownMethod(held.sharedAuth, "observeFinalWorkspaceOrganization") !== held.observe ||
-    ownMethod(held.sharedAuth, "finalSessionSelection") !== held.selection ||
-    ownMethod(held.accounts, "principal") !== held.principal ||
-    ownMethod(held.accounts, "requireOwner") !== held.requireOwner ||
+    captureOwnMethod(held.sharedAuth, "authenticate", unavailable) !== held.authenticate ||
+    captureOwnMethod(held.sharedAuth, "observeFinalWorkspaceOrganization", unavailable) !==
+      held.observe ||
+    captureOwnMethod(held.sharedAuth, "finalSessionSelection", unavailable) !== held.selection ||
+    captureOwnMethod(held.accounts, "principal", unavailable) !== held.principal ||
+    captureOwnMethod(held.accounts, "requireOwner", unavailable) !== held.requireOwner ||
     (held.subscriptionRead !== undefined &&
-      (!held.subscriptions || ownMethod(held.subscriptions, "read") !== held.subscriptionRead)) ||
+      (!held.subscriptions ||
+        captureOwnMethod(held.subscriptions, "read", unavailable) !== held.subscriptionRead)) ||
     (held.planTableSnapshot !== undefined &&
       JSON.stringify(held.subscriptions?.planTable) !== held.planTableSnapshot) ||
     (held.boundsSnapshot !== undefined &&
@@ -320,13 +312,15 @@ export async function createFinancialHostedBrowserSelection(input: {
       sharedAuth: input.sharedAuth,
       accounts: input.accounts,
       consoleOrigin: input.qualifiedConsoleOrigin,
-      authenticate: ownMethod(input.sharedAuth, "authenticate"),
-      observe: ownMethod(input.sharedAuth, "observeFinalWorkspaceOrganization"),
-      selection: ownMethod(input.sharedAuth, "finalSessionSelection"),
-      principal: ownMethod(input.accounts, "principal"),
-      requireOwner: ownMethod(input.accounts, "requireOwner"),
+      authenticate: captureOwnMethod(input.sharedAuth, "authenticate", unavailable),
+      observe: captureOwnMethod(input.sharedAuth, "observeFinalWorkspaceOrganization", unavailable),
+      selection: captureOwnMethod(input.sharedAuth, "finalSessionSelection", unavailable),
+      principal: captureOwnMethod(input.accounts, "principal", unavailable),
+      requireOwner: captureOwnMethod(input.accounts, "requireOwner", unavailable),
       subscriptions: input.subscriptions,
-      subscriptionRead: input.subscriptions ? ownMethod(input.subscriptions, "read") : undefined,
+      subscriptionRead: input.subscriptions
+        ? captureOwnMethod(input.subscriptions, "read", unavailable)
+        : undefined,
       planTableSnapshot: input.subscriptions
         ? JSON.stringify(input.subscriptions.planTable)
         : undefined,
