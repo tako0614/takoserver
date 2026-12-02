@@ -279,8 +279,7 @@ func (group *serviceGatewayGroup) start() error {
 }
 
 func (group *serviceGatewayGroup) failStart(cause error) error {
-	group.stop()
-	if err := group.wait(); err != nil {
+	if err := group.stopAndWait(); err != nil {
 		return guardError(CodeServiceGateway, err)
 	}
 	return guardError(CodeServiceGateway, cause)
@@ -467,8 +466,8 @@ func (group *serviceGatewayGroup) stop() {
 	})
 }
 
+// wait joins teardown after the caller has initiated stop.
 func (group *serviceGatewayGroup) wait() error {
-	group.stop()
 	group.waitOnce.Do(func() {
 		select {
 		case <-group.done:
