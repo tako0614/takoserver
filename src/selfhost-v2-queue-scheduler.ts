@@ -1,5 +1,6 @@
 import type { Sql } from "./ports.ts";
 import type { QueueCustody } from "./queue-custody.ts";
+import { validateQueueSchedulerComposition } from "./takoform-v2/queue-scheduler-composition.ts";
 import type { V2QueueSchedulerOptions } from "./takoform-v2/worker-queue-scheduler.ts";
 import { createV2QueueScheduler } from "./takoform-v2/worker-queue-scheduler.ts";
 
@@ -21,11 +22,11 @@ export interface SelfhostV2QueueSchedulerOptions {
  * native transport; this adapter only provides the existing process cadence.
  */
 export function createSelfhostV2QueueScheduler(options: SelfhostV2QueueSchedulerOptions) {
-  if (!options.sql || !options.custody || typeof options.composition?.deliverOnce !== "function")
-    throw new TypeError("v2 Queue scheduler needs SQL, custody and native delivery");
-  const recovering = typeof options.composition.reconcileWorkerAuthorizedAbsence === "function";
-  if (recovering !== (typeof options.workerComposition?.restoreOwners === "function"))
-    throw new TypeError("v2 Queue delivery requires exact native-owner restore and recovery");
+  validateQueueSchedulerComposition(
+    options,
+    () => options.composition?.deliverOnce,
+    () => options.composition.reconcileWorkerAuthorizedAbsence,
+  );
   const pollMillis = options.pollMillis ?? DEFAULT_POLL_MILLIS;
   if (!Number.isSafeInteger(pollMillis) || pollMillis < 1 || pollMillis > 60_000)
     throw new TypeError("v2 Queue polling interval is invalid");

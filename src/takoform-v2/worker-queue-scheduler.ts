@@ -3,6 +3,7 @@ import type { QueueCustody } from "../queue-custody.ts";
 import { isV2QueueId, V2_QUEUE_ID_PREFIX, v2QueueId } from "../queue-v2-identity.ts";
 import { AT_LEAST_ONCE_QUEUE_FORM_URL } from "./forms/at-least-once-queue.ts";
 import { parseQueueConsumerSpec, QUEUE_CONSUMER_FORM_URL } from "./forms/queue-consumer.ts";
+import { validateQueueSchedulerComposition } from "./queue-scheduler-composition.ts";
 
 /** One SQL page; native handlers are tracked but never awaited by the scan. */
 const PAGE = 16;
@@ -144,11 +145,11 @@ function initialCheckpoint(
  * SQL claim, serving proof and one-shot native transport; this is only a wake.
  */
 export function createV2QueueScheduler(options: V2QueueSchedulerOptions) {
-  if (!options.sql || !options.custody || typeof options.delivery?.deliverOnce !== "function")
-    throw new TypeError("v2 Queue scheduler needs SQL, custody and native delivery");
-  const recovering = typeof options.delivery.reconcileWorkerAuthorizedAbsence === "function";
-  if (recovering !== (typeof options.workerComposition?.restoreOwners === "function"))
-    throw new TypeError("v2 Queue delivery requires exact native-owner restore and recovery");
+  validateQueueSchedulerComposition(
+    options,
+    () => options.delivery?.deliverOnce,
+    () => options.delivery.reconcileWorkerAuthorizedAbsence,
+  );
 
   const restoredCheckpoint = initialCheckpoint(options);
   let cursor = restoredCheckpoint?.consumerCursor ?? "";
