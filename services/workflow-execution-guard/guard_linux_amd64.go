@@ -62,10 +62,6 @@ type replyFrame struct {
 	done chan error
 }
 
-type lifecycleFailure struct {
-	code Code
-}
-
 func Run(options Options) error {
 	if options.In == nil || options.Out == nil || options.WorkerdBinary == "" {
 		return guardError(CodeInvalidInput, errors.New("input, output, and workerd binary are required"))
@@ -75,7 +71,7 @@ func Run(options Options) error {
 	}
 
 	controller := newController(options.WorkerdBinary)
-	writer := newReplyWriter(options.Out, controller.signalWriterFailure)
+	writer := newReplyWriter(options.Out, controller.signal)
 	controller.setJournalSender(writer.sendJournal)
 	writer.start()
 
@@ -189,9 +185,9 @@ func Run(options Options) error {
 				return finishCommandFailure(request.ID, errorCode(err, CodeInvalidFrame), err)
 			}
 
-		case failure := <-controller.failures:
-			cleanupErr := controller.stopAndReap(failure.code)
-			if writerErr := writer.sendAndWait(reply{ID: lastRequestID, Kind: "error", Code: failure.code}); writerErr != nil {
+		case code := <-controller.failures:
+			cleanupErr := controller.stopAndReap(code)
+			if writerErr := writer.sendAndWait(reply{ID: lastRequestID, Kind: "error", Code: code}); writerErr != nil {
 				if cleanupErr != nil {
 					return cleanupErr
 				}
@@ -200,7 +196,7 @@ func Run(options Options) error {
 			if cleanupErr != nil {
 				return cleanupErr
 			}
-			return guardError(failure.code, nil)
+			return guardError(code, nil)
 
 		case startErr := <-controller.startResults:
 			if startErr != nil {
@@ -524,10 +520,10 @@ type replyWriter struct {
 	mu        sync.Mutex
 	err       error
 	closed    bool
-	onFailure func(Code, error)
+	onFailure func(Code)
 }
 
-func newReplyWriter(out io.Writer, onFailure func(Code, error)) *replyWriter {
+func newReplyWriter(out io.Writer, onFailure func(Code)) *replyWriter {
 	return &replyWriter{
 		out:       out,
 		queue:     make(chan replyFrame, replyQueueCapacity),
@@ -645,7 +641,7 @@ func (writer *replyWriter) fail(code Code, cause error) {
 		writer.err = guardError(code, cause)
 		writer.mu.Unlock()
 		if writer.onFailure != nil {
-			writer.onFailure(code, cause)
+			writer.onFailure(code)
 		}
 	})
 }
@@ -726,14 +722,14 @@ type controller struct {
 	spawn         *spawnAttempt
 	gateways      []serviceGatewayDescriptor
 	gatewayGroup  *serviceGatewayGroup
-	failures      chan lifecycleFailure
+	failures      chan Code
 	startResults  chan error
 }
 
 func newController(binary string) *controller {
 	return &controller{
 		binary:       binary,
-		failures:     make(chan lifecycleFailure, 1),
+		failures:     make(chan Code, 1),
 		startResults: make(chan error, 1),
 	}
 }
@@ -742,10 +738,6 @@ func (controller *controller) setJournalSender(sendJournal func(int64) error) {
 	controller.mu.Lock()
 	controller.journalSender = sendJournal
 	controller.mu.Unlock()
-}
-
-func (controller *controller) signalWriterFailure(code Code, cause error) {
-	controller.signal(code)
 }
 
 func (controller *controller) signal(code Code) {
@@ -758,7 +750,7 @@ func (controller *controller) signal(code Code) {
 	controller.terminalError = code
 	controller.mu.Unlock()
 	select {
-	case controller.failures <- lifecycleFailure{code: code}:
+	case controller.failures <- code:
 	default:
 	}
 }
@@ -1013,7 +1005,7 @@ func (controller *controller) leaseExpired() {
 		controller.terminalError = expired
 		controller.mu.Unlock()
 		select {
-		case controller.failures <- lifecycleFailure{code: expired}:
+		case controller.failures <- expired:
 		default:
 		}
 		return
