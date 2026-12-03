@@ -5,7 +5,7 @@ import type {
   SelfhostEventTargets,
 } from "./providers/selfhost.ts";
 import {
-  MAX_SELFHOST_EVENT_REQUEST_BYTES,
+  createSelfhostQueueEventMessageMeasure,
   MAX_SELFHOST_EVENT_RESPONSE_BYTES,
   MAX_SELFHOST_QUEUE_MESSAGES,
   parseSelfhostQueueDecisions,
@@ -17,7 +17,9 @@ import {
   SELFHOST_WORKER_EVENT_TOKEN_HEADER,
   SelfhostEventShapeError,
   type SelfhostQueueDecision,
+  type SelfhostQueueEventMessage,
   selfhostQueueEvent,
+  selfhostQueueEventMessageBudget,
 } from "./providers/selfhost-events.ts";
 import {
   isSelfhostPortableQueueName,
@@ -103,34 +105,7 @@ const MAX_CONCURRENT_TARGETS = 8;
 /** First wait after a Worker did not answer, doubling to the ceiling below. */
 const NO_ANSWER_BACKOFF_MILLIS = 1_000;
 const MAX_NO_ANSWER_BACKOFF_MILLIS = 60_000;
-/**
- * The longest batch id the envelope's own grammar accepts.
- *
- * Reserved from the budget rather than measured, because the id is minted after
- * the batch has been reserved and a budget that depended on it would be a
- * different number every pass.
- */
-const MAX_BATCH_ID_BYTES = 512;
-/** The deployment identity uses the same bounded token grammar as a batch id. */
-const MAX_DEPLOYMENT_ID_BYTES = 512;
-/**
- * What one message costs inside the envelope besides its own values.
- *
- * Derived from the exact projection below rather than counted by hand: the two
- * zeros stand in for the numbers, the empty id's quotes come back with
- * `JSON.stringify(messageId)`, and the one extra byte is the comma that
- * separates this message from the next.
- */
-const QUEUE_MESSAGE_FIXED_BYTES =
-  JSON.stringify({
-    messageId: "",
-    timestampMillis: 0,
-    attempts: 0,
-    body: { encoding: "base64", data: "" },
-  }).length -
-  4 +
-  1;
-
+const measureQueueEventMessage = createSelfhostQueueEventMessageMeasure();
 export interface SelfhostQueuePumpOptions {
   /** Control storage; the messages live here under migration 0040. */
   readonly sql: Sql;
@@ -155,11 +130,8 @@ export interface SelfhostQueuePump {
 }
 
 interface ReservedMessage {
-  readonly messageId: string;
-  readonly body: string;
-  readonly enqueuedAtMillis: number;
+  readonly event: SelfhostQueueEventMessage;
   readonly visibleAtMillis: number;
-  readonly attempts: number;
 }
 
 interface ReservedBatch {
@@ -212,31 +184,6 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
   let rotation = 0;
 
   /**
-   * How many bytes of messages one envelope for this consumer may carry.
-   *
-   * The ceiling is the wrapper's, so the arithmetic is done here rather than
-   * discovered by a refused delivery: an envelope over it is a batch this Host
-   * would have to throw away, and throwing away a batch is what a queue must
-   * never do.
-   */
-  const budgetFor = (target: SelfhostEventTarget, consumer: DeliverableQueueConsumer) =>
-    MAX_SELFHOST_EVENT_REQUEST_BYTES -
-    utf8Bytes(
-      JSON.stringify({
-        protocol: SELFHOST_WORKER_EVENT_PROTOCOL,
-        kind: "queue",
-        batchId: "",
-        logicalWorkerId: target.script,
-        // Selection happens only once there is an actual reserved batch. Hold
-        // the grammar's maximum here so every selected Version still fits.
-        deploymentId: "x".repeat(MAX_DEPLOYMENT_ID_BYTES),
-        queue: consumer.queueName,
-        messages: [],
-      }),
-    ) -
-    MAX_BATCH_ID_BYTES;
-
-  /**
    * Takes up to one batch for one consumer, or answers null.
    *
    * Null means one of three things and deliberately does not distinguish them:
@@ -274,19 +221,21 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
     const candidates: ReservedMessage[] = [];
     let used = 0;
     for (const row of rows) {
-      const message: ReservedMessage = {
-        messageId: String(row.message_id),
-        body: base64(row.body),
-        enqueuedAtMillis: integer(row.enqueued_at_ms),
-        visibleAtMillis: integer(row.visible_at_ms),
-        // The count on the row is deliveries already made, and this claim is
-        // about to be one of them; the handler is told which attempt it sees.
-        attempts: integer(row.deliveries) + 1,
-      };
-      const cost = messageCost(message);
-      if (candidates.length > 0 && used + cost > budget) break;
-      used += cost;
-      candidates.push(message);
+      const messageId = String(row.message_id);
+      const data = base64(row.body);
+      const timestampMillis = integer(row.enqueued_at_ms);
+      const visibleAtMillis = integer(row.visible_at_ms);
+      // The claim counts the next delivery. The handler sees that attempt.
+      const attempts = integer(row.deliveries) + 1;
+      const { message: event, bytes } = measureQueueEventMessage(
+        messageId,
+        timestampMillis,
+        attempts,
+        data,
+      );
+      if (candidates.length > 0 && used + bytes > budget) break;
+      used += bytes;
+      candidates.push({ event, visibleAtMillis });
     }
     // A batch that is not full waits for the timeout it was given, measured
     // from the moment its oldest message became deliverable. A batch the
@@ -301,7 +250,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
     // and retained now; an old read must not bypass a retry or renew expiry.
     const claimMillis = now().getTime();
     const written = await sql.batch(
-      candidates.map((message) => ({
+      candidates.map(({ event, visibleAtMillis }) => ({
         sql:
           "UPDATE selfhost_queue_messages " +
           "SET lease_token = ?, lease_expires_at_ms = ?, deliveries = deliveries + 1 " +
@@ -314,10 +263,10 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
           token,
           claimMillis + leaseMillis,
           consumer.queue,
-          message.messageId,
-          message.attempts - 1,
-          message.enqueuedAtMillis,
-          message.visibleAtMillis,
+          event.messageId,
+          event.attempts - 1,
+          event.timestampMillis,
+          visibleAtMillis,
           claimMillis,
           claimMillis,
           claimMillis,
@@ -344,7 +293,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
   ): Promise<void> => {
     if (messages.length === 0) return;
     await sql.batch(
-      messages.map((message) => ({
+      messages.map(({ event }) => ({
         sql:
           "UPDATE selfhost_queue_messages SET visible_at_ms = ?, lease_token = NULL, " +
           "lease_expires_at_ms = NULL, " +
@@ -353,7 +302,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
         params: [
           Math.max(1, visibleAtMillis),
           consumer.queue,
-          message.messageId,
+          event.messageId,
           token,
         ] as readonly SqlParam[],
       })),
@@ -383,12 +332,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
         script: target.script,
         publication: selected.versionId,
         queue: consumer.queueName,
-        messages: reserved.messages.map((message) => ({
-          messageId: message.messageId,
-          timestampMillis: message.enqueuedAtMillis,
-          attempts: message.attempts,
-          body: { encoding: "base64" as const, data: message.body },
-        })),
+        messages: reserved.messages.map(({ event }) => event),
       });
     } catch (error) {
       if (!(error instanceof SelfhostEventShapeError)) throw error;
@@ -479,7 +423,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
     const millis = now().getTime();
     const statements: SqlStatement[] = [];
     const settlements: number[] = [];
-    for (const message of reserved.messages) {
+    for (const { event: message } of reserved.messages) {
       const decision = byId.get(message.messageId);
       if (decision?.outcome === "ack") {
         statements.push({
@@ -646,7 +590,7 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
     const start = now().getTime();
     const waiting = silence.get(key);
     if (waiting && waiting.untilMillis > start) return 0;
-    const budget = budgetFor(target, consumer);
+    const budget = selfhostQueueEventMessageBudget(target.script, consumer.queueName);
     const deadline = start + consumerBudgetMillis;
     let settled = 0;
     for (let pass = 0; pass < MAX_BATCHES_PER_CONSUMER; pass += 1) {
@@ -782,28 +726,6 @@ export function createSelfhostQueuePump(options: SelfhostQueuePumpOptions): Self
 function integer(value: unknown): number {
   const parsed = typeof value === "bigint" ? Number(value) : Number(value);
   return Number.isSafeInteger(parsed) ? parsed : 0;
-}
-
-function utf8Bytes(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
-}
-
-/**
- * What one message costs inside the envelope.
- *
- * Computed rather than measured, because measuring means encoding a body that
- * may be a sixth of a megabyte, for every candidate row of every pass. Base64
- * is ASCII, so its length is its byte count; only the id can carry anything
- * else, and that one is measured.
- */
-function messageCost(message: ReservedMessage): number {
-  return (
-    QUEUE_MESSAGE_FIXED_BYTES +
-    utf8Bytes(JSON.stringify(message.messageId)) +
-    String(message.enqueuedAtMillis).length +
-    String(message.attempts).length +
-    message.body.length
-  );
 }
 
 /** A stored body, as the base64 the event envelope carries. */
