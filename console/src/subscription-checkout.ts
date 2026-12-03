@@ -109,6 +109,40 @@ export function createSubscriptionCheckoutController(
     );
   };
 
+  function applyFreshCheckout(
+    result: SubscriptionCheckoutStart,
+    intent: SubscriptionIntentIdentity,
+    reference: string,
+  ): void {
+    if (result.status === 202 && result.checkout.state === "pending") {
+      current.set({ status: "pending" });
+      return;
+    }
+    if (result.status === 200 && result.checkout.state === "expired") {
+      expiredIdentity = intent;
+      expiredReference = reference;
+      expiredCheckoutId = result.checkout.id;
+      current.set({ status: "expired" });
+      return;
+    }
+    if (result.status === 200 && result.checkout.state === "associated") {
+      current.set({ status: "associated" });
+      options.onSubscriptionRefresh();
+      return;
+    }
+    if (result.status !== 201 || result.checkout.state !== "open") {
+      current.set({ status: "uncertain" });
+      return;
+    }
+    const url = safeCheckoutUrl(result.checkout.url);
+    if (!url) {
+      current.set({ status: "uncertain" });
+      return;
+    }
+    current.set({ status: "redirecting" });
+    options.browser.assign(url);
+  }
+
   async function submit(planKey: string, explicitNew: boolean): Promise<void> {
     const scope = identity();
     if (
@@ -129,33 +163,7 @@ export function createSubscriptionCheckoutController(
       requestStarted = true;
       const result = await options.api.beginSubscription(scope.organizationId, reference, planKey);
       if (!ownsScope(scope)) return;
-      if (result.status === 202 && result.checkout.state === "pending") {
-        current.set({ status: "pending" });
-        return;
-      }
-      if (result.status === 200 && result.checkout.state === "expired") {
-        expiredIdentity = intent;
-        expiredReference = reference;
-        expiredCheckoutId = result.checkout.id;
-        current.set({ status: "expired" });
-        return;
-      }
-      if (result.status === 200 && result.checkout.state === "associated") {
-        current.set({ status: "associated" });
-        options.onSubscriptionRefresh();
-        return;
-      }
-      if (result.status !== 201 || result.checkout.state !== "open") {
-        current.set({ status: "uncertain" });
-        return;
-      }
-      const url = safeCheckoutUrl(result.checkout.url);
-      if (!url) {
-        current.set({ status: "uncertain" });
-        return;
-      }
-      current.set({ status: "redirecting" });
-      options.browser.assign(url);
+      applyFreshCheckout(result, intent, reference);
     } catch (error) {
       if (!ownsScope(scope)) return;
       current.set(
@@ -351,33 +359,7 @@ export function createSubscriptionCheckoutController(
       requestStarted = true;
       const result = await options.api.beginSubscription(scope.organizationId, reference, planKey);
       if (!ownsScope(scope)) return;
-      if (result.status === 202 && result.checkout.state === "pending") {
-        current.set({ status: "pending" });
-        return;
-      }
-      if (result.status === 200 && result.checkout.state === "expired") {
-        expiredIdentity = intent;
-        expiredReference = reference;
-        expiredCheckoutId = result.checkout.id;
-        current.set({ status: "expired" });
-        return;
-      }
-      if (result.status === 200 && result.checkout.state === "associated") {
-        current.set({ status: "associated" });
-        options.onSubscriptionRefresh();
-        return;
-      }
-      if (result.status !== 201 || result.checkout.state !== "open") {
-        current.set({ status: "uncertain" });
-        return;
-      }
-      const url = safeCheckoutUrl(result.checkout.url);
-      if (!url) {
-        current.set({ status: "uncertain" });
-        return;
-      }
-      current.set({ status: "redirecting" });
-      options.browser.assign(url);
+      applyFreshCheckout(result, intent, reference);
     } catch (error) {
       if (!ownsScope(scope)) return;
       current.set(
