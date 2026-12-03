@@ -5,7 +5,6 @@ package guard
 import (
 	"bufio"
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,25 +17,15 @@ import (
 	"sync"
 	"syscall"
 	"time"
-	"unsafe"
 )
 
 const (
-	maxSafeInteger      int64 = 9_007_199_254_740_991
-	replyQueueCapacity        = 8
-	replyWriteTimeout         = 250 * time.Millisecond
-	clockRealtime             = 0
-	tfdNonblock               = 0x800
-	tfdCloexec                = 0x80000
-	tfdTimerAbstime           = 1
-	tfdTimerCancelOnSet       = 2
+	maxSafeInteger     int64 = 9_007_199_254_740_991
+	replyQueueCapacity       = 8
+	replyWriteTimeout        = 250 * time.Millisecond
 )
 
-var (
-	errClockChanged = errors.New("realtime clock changed")
-	errTimerClosed  = errors.New("realtime timer closed")
-	errReapTimeout  = errors.New("child reap did not complete before timeout")
-)
+var errReapTimeout = errors.New("child reap did not complete before timeout")
 
 type request struct {
 	ID               int64
@@ -798,13 +787,9 @@ func (controller *controller) register(identity, journalToken string, deadlineAt
 	if until <= nowMS || until > deadlineAt {
 		return guardError(CodeInvalidLease, errors.New("lease is outside deadline"))
 	}
-	timer, err := newRealtimeTimer()
+	timer, err := newArmedRealtimeTimer(until)
 	if err != nil {
 		return guardError(CodeClockChanged, err)
-	}
-	if err := timer.arm(until); err != nil {
-		_ = timer.close()
-		return guardError(timerErrorCode(err), err)
 	}
 	deadlineTimer := time.AfterFunc(time.Until(now.Add(time.Duration(deadlineAt-nowMS)*time.Millisecond)), func() {
 		controller.signal(CodeDeadlineExpired)
@@ -956,11 +941,10 @@ func (controller *controller) extend(identity string, until int64) error {
 		return guardError(CodeClockChanged, errors.New("lease timer unavailable"))
 	}
 	if err := timer.arm(until); err != nil {
-		code := timerErrorCode(err)
 		controller.terminal = true
-		controller.terminalError = code
+		controller.terminalError = CodeClockChanged
 		controller.mu.Unlock()
-		return guardError(code, err)
+		return guardError(CodeClockChanged, err)
 	}
 	// Keep the timerfd rearm and journaled lease update under one lifecycle
 	// lock. A renewal that crossed the old lease while the syscall ran fails
@@ -1042,19 +1026,14 @@ func (controller *controller) leaseExpired() {
 
 func (controller *controller) watchTimer(timer *realtimeTimer) {
 	for {
-		err := timer.wait()
-		if err != nil {
+		if err := timer.wait(); err != nil {
 			controller.mu.Lock()
 			terminal := controller.terminal
 			controller.mu.Unlock()
 			if terminal {
 				return
 			}
-			if errors.Is(err, errClockChanged) || errors.Is(err, syscall.ECANCELED) {
-				controller.signal(CodeClockChanged)
-			} else {
-				controller.signal(CodeClockChanged)
-			}
+			controller.signal(CodeClockChanged)
 			return
 		}
 		controller.mu.Lock()
@@ -1075,7 +1054,7 @@ func (controller *controller) watchTimer(timer *realtimeTimer) {
 			return
 		}
 		if err := timer.arm(until); err != nil {
-			controller.signal(timerErrorCode(err))
+			controller.signal(CodeClockChanged)
 			return
 		}
 	}
@@ -1330,103 +1309,4 @@ func waitErrorRequiresStopFailure(err error) bool {
 		return false
 	}
 	return true
-}
-
-func timerErrorCode(err error) Code {
-	if errors.Is(err, errClockChanged) || errors.Is(err, syscall.ECANCELED) {
-		return CodeClockChanged
-	}
-	return CodeClockChanged
-}
-
-type timerfdSpec struct {
-	interval syscall.Timespec
-	value    syscall.Timespec
-}
-
-type realtimeTimer struct {
-	mu     sync.Mutex
-	fd     uintptr
-	file   *os.File
-	closed bool
-}
-
-func newRealtimeTimer() (*realtimeTimer, error) {
-	fd, _, errno := syscall.Syscall(syscall.SYS_TIMERFD_CREATE, uintptr(clockRealtime), uintptr(tfdCloexec|tfdNonblock), 0)
-	if errno != 0 {
-		return nil, errno
-	}
-	return &realtimeTimer{fd: fd, file: os.NewFile(fd, "workflow-execution-lease")}, nil
-}
-
-func (timer *realtimeTimer) arm(untilMS int64) error {
-	seconds := untilMS / 1000
-	nanoseconds := (untilMS % 1000) * int64(time.Millisecond)
-	spec := timerfdSpec{value: syscall.Timespec{Sec: seconds, Nsec: nanoseconds}}
-	timer.mu.Lock()
-	defer timer.mu.Unlock()
-	if timer.closed || timer.file == nil {
-		return errTimerClosed
-	}
-	_, _, errno := syscall.Syscall6(
-		syscall.SYS_TIMERFD_SETTIME,
-		timer.fd,
-		uintptr(tfdTimerAbstime|tfdTimerCancelOnSet),
-		uintptr(unsafe.Pointer(&spec)),
-		0,
-		0,
-		0,
-	)
-	if errno != 0 {
-		if errors.Is(errno, syscall.ECANCELED) {
-			return errClockChanged
-		}
-		return errno
-	}
-	return nil
-}
-
-func (timer *realtimeTimer) wait() error {
-	timer.mu.Lock()
-	file := timer.file
-	closed := timer.closed
-	timer.mu.Unlock()
-	if closed || file == nil {
-		return errTimerClosed
-	}
-	var expirations [8]byte
-	for {
-		_, err := io.ReadFull(file, expirations[:])
-		if errors.Is(err, syscall.EINTR) {
-			continue
-		}
-		if err != nil {
-			if errors.Is(err, syscall.ECANCELED) {
-				return errClockChanged
-			}
-			if errors.Is(err, os.ErrClosed) {
-				return errTimerClosed
-			}
-			return err
-		}
-		_ = binary.LittleEndian.Uint64(expirations[:])
-		return nil
-	}
-}
-
-func (timer *realtimeTimer) close() error {
-	timer.mu.Lock()
-	if timer.closed {
-		timer.mu.Unlock()
-		return nil
-	}
-	timer.closed = true
-	file := timer.file
-	timer.fd = 0
-	timer.file = nil
-	timer.mu.Unlock()
-	if file == nil {
-		return nil
-	}
-	return file.Close()
 }
