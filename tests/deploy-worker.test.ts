@@ -990,6 +990,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/accepted-authority.ts",
       "src/takoform/apply-selection.ts",
       "src/takoform/dependency-fence.ts",
+      "src/takoform/execution-evidence-store.ts",
       "src/takoform/import-selection.ts",
       "src/takoform/inventory-store.ts",
       "src/takoform/limits.ts",
@@ -997,6 +998,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/selection-offering-validation.ts",
       "src/takoform/space-id.ts",
       "src/takoform/store.ts",
+      "src/takoform/stored-values.ts",
       "src/takoform/types.ts",
       "src/workflow/workflow-resource-lifecycle.ts",
     ]);
@@ -1010,9 +1012,11 @@ describe("split Takoserver Worker surfaces", () => {
       "src/runtime-input-seal-keyring.ts",
       "src/stripe-settlement.ts",
       "src/takoform-v2/private-inputs.ts",
+      "src/takoform/execution-evidence-store.ts",
       "src/takoform/inventory-store.ts",
       "src/takoform/replay-store.ts",
       "src/takoform/store.ts",
+      "src/takoform/stored-values.ts",
     ]);
   });
 
