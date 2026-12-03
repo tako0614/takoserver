@@ -2909,6 +2909,25 @@ interface PreparedWorkflowForwardGraph {
   readonly lease: { release(): Promise<void> };
 }
 
+function freezeWorkflowForwardBindings(
+  forward: WorkerdWorkflowForward,
+): readonly WorkerdWorkflowForwardBinding[] {
+  return Object.freeze(
+    forward.bindings.map((binding) =>
+      Object.freeze(
+        "workflowFormRef" in binding
+          ? {
+              ...binding,
+              workflowFormRef: Object.freeze({ ...binding.workflowFormRef }),
+              bindingRef: Object.freeze({ ...binding.bindingRef }),
+              runtimeClassRef: Object.freeze({ ...binding.runtimeClassRef }),
+            }
+          : { ...binding },
+      ),
+    ),
+  );
+}
+
 function workflowForwardPublications(
   published: readonly PublishedDeployment[],
 ): readonly WorkerdWorkflowForwardPublication[] {
@@ -2929,20 +2948,7 @@ function workflowForwardPublications(
         hasWorkerdV2PrivateBindingProfile(variant.manifest),
         variant.manifest.hostEntrypoint === WORKERD_V2_PRIVATE_WORKFLOW_ENTRYPOINT_MODULE,
       );
-      const bindings = Object.freeze(
-        forward.bindings.map((binding) =>
-          Object.freeze(
-            "workflowFormRef" in binding
-              ? {
-                  ...binding,
-                  workflowFormRef: Object.freeze({ ...binding.workflowFormRef }),
-                  bindingRef: Object.freeze({ ...binding.bindingRef }),
-                  runtimeClassRef: Object.freeze({ ...binding.runtimeClassRef }),
-                }
-              : { ...binding },
-          ),
-        ),
-      );
+      const bindings = freezeWorkflowForwardBindings(forward);
       publications.push(
         Object.freeze({
           script: deployment.name,
@@ -2991,20 +2997,7 @@ function workflowForwardPublicationsForInput(
       hasWorkerdV2PrivateBindingProfile(version.site),
       version.site.hostEntrypoint === WORKERD_V2_PRIVATE_WORKFLOW_ENTRYPOINT_MODULE,
     );
-    const bindings = Object.freeze(
-      forward.bindings.map((binding) =>
-        Object.freeze(
-          "workflowFormRef" in binding
-            ? {
-                ...binding,
-                workflowFormRef: Object.freeze({ ...binding.workflowFormRef }),
-                bindingRef: Object.freeze({ ...binding.bindingRef }),
-                runtimeClassRef: Object.freeze({ ...binding.runtimeClassRef }),
-              }
-            : { ...binding },
-        ),
-      ),
-    );
+    const bindings = freezeWorkflowForwardBindings(forward);
     result.push(
       Object.freeze({
         script,
