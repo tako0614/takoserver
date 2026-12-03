@@ -1643,19 +1643,10 @@ export class CloudflareProvider implements Provider {
       identity,
       bucketName,
     });
-    if (!prepared.ok) return providerValueTicket(prepared);
-    const handle: ManagedObjectDestroyHandle = {
-      schema: MANAGED_OBJECT_DESTROY_HANDLE_SCHEMA,
-      stage: "prepare",
-      operationId: input.operationId,
-      nativeId: input.nativeId,
-      bucketName,
-      authorityProof: prepared.value.authorityProof,
-      identity,
-    };
-    return prepared.value.state === "draining"
-      ? running(managedObjectDestroyHandleValue(handle), 2_000)
-      : await this.#deletePreparedManagedObjectBucket({ ...handle, stage: "confirm" });
+    const next = managedObjectBucketDestroyPreparation(prepared, input, bucketName, identity);
+    return next.kind === "ticket"
+      ? next.ticket
+      : await this.#deletePreparedManagedObjectBucket(next.handle);
   }
 
   async #recoverManagedObjectBucketDestroy(
@@ -1709,19 +1700,10 @@ export class CloudflareProvider implements Provider {
       identity,
       bucketName,
     });
-    if (!prepared.ok) return providerValueTicket(prepared);
-    const handle: ManagedObjectDestroyHandle = {
-      schema: MANAGED_OBJECT_DESTROY_HANDLE_SCHEMA,
-      stage: "prepare",
-      operationId: input.operationId,
-      nativeId: input.nativeId,
-      bucketName,
-      authorityProof: prepared.value.authorityProof,
-      identity,
-    };
-    return prepared.value.state === "draining"
-      ? running(managedObjectDestroyHandleValue(handle), 2_000)
-      : await this.#deletePreparedManagedObjectBucket({ ...handle, stage: "confirm" });
+    const next = managedObjectBucketDestroyPreparation(prepared, input, bucketName, identity);
+    return next.kind === "ticket"
+      ? next.ticket
+      : await this.#deletePreparedManagedObjectBucket(next.handle);
   }
 
   async #deletePreparedManagedObjectBucket(
@@ -4444,6 +4426,31 @@ function exactManagedObjectDestroyIdentity(
     incarnationId: identity.incarnationId,
     generation: identity.generation,
   };
+}
+
+function managedObjectBucketDestroyPreparation(
+  prepared: Awaited<
+    ReturnType<NonNullable<CloudflareWorkerBackend["prepareManagedObjectBucketDestroy"]>>
+  >,
+  input: Pick<ManagedObjectDestroyHandle, "operationId" | "nativeId">,
+  bucketName: string,
+  identity: ManagedObjectDestroyHandle["identity"],
+):
+  | { readonly kind: "ticket"; readonly ticket: ProviderTicket }
+  | { readonly kind: "confirm"; readonly handle: ManagedObjectDestroyHandle } {
+  if (!prepared.ok) return { kind: "ticket", ticket: providerValueTicket(prepared) };
+  const handle: ManagedObjectDestroyHandle = {
+    schema: MANAGED_OBJECT_DESTROY_HANDLE_SCHEMA,
+    stage: "prepare",
+    operationId: input.operationId,
+    nativeId: input.nativeId,
+    bucketName,
+    authorityProof: prepared.value.authorityProof,
+    identity,
+  };
+  return prepared.value.state === "draining"
+    ? { kind: "ticket", ticket: running(managedObjectDestroyHandleValue(handle), 2_000) }
+    : { kind: "confirm", handle: { ...handle, stage: "confirm" } };
 }
 
 function managedObjectDestroyHandleValue(handle: ManagedObjectDestroyHandle): string {
