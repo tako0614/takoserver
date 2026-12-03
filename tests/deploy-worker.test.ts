@@ -995,6 +995,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/inventory-store.ts",
       "src/takoform/limits.ts",
       "src/takoform/replay-store.ts",
+      "src/takoform/resource-deletion-readback.ts",
       "src/takoform/selection-offering-validation.ts",
       "src/takoform/space-id.ts",
       "src/takoform/store.ts",
@@ -1015,6 +1016,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/takoform/execution-evidence-store.ts",
       "src/takoform/inventory-store.ts",
       "src/takoform/replay-store.ts",
+      "src/takoform/resource-deletion-readback.ts",
       "src/takoform/store.ts",
       "src/takoform/stored-values.ts",
     ]);
