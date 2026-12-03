@@ -254,13 +254,69 @@ export class SelfhostEventShapeError extends TypeError {
  * envelope the tenant's isolate will reject is a delivery that would come back
  * as a whole-batch retry, and the pump can split it instead.
  */
-export function selfhostQueueEvent(input: {
+interface SelfhostQueueEventInput {
   readonly batchId: string;
   readonly script: string;
   readonly publication: string;
   readonly queue: string;
   readonly messages: readonly SelfhostQueueEventMessage[];
-}): SelfhostQueueEvent {
+}
+
+function queueEventEnvelope(input: SelfhostQueueEventInput): SelfhostQueueEvent {
+  return {
+    protocol: SELFHOST_WORKER_EVENT_PROTOCOL,
+    kind: "queue",
+    batchId: input.batchId,
+    logicalWorkerId: input.script,
+    deploymentId: input.publication,
+    queue: input.queue,
+    messages: input.messages,
+  };
+}
+
+function utf8Bytes(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
+}
+
+/** Reserve room for the longest batch and deployment identities in the wire grammar. */
+export function selfhostQueueEventMessageBudget(script: string, queue: string): number {
+  const maxIdentityBytes = 512;
+  const envelope = queueEventEnvelope({
+    batchId: "",
+    script,
+    publication: "x".repeat(maxIdentityBytes),
+    queue,
+    messages: [],
+  });
+  return MAX_SELFHOST_EVENT_REQUEST_BYTES - utf8Bytes(JSON.stringify(envelope)) - maxIdentityBytes;
+}
+
+function queueEventMessage(
+  messageId: string,
+  timestampMillis: number,
+  attempts: number,
+  data: string,
+): SelfhostQueueEventMessage {
+  return { messageId, timestampMillis, attempts, body: { encoding: "base64", data } };
+}
+
+/** Project the wire message and measure it without serializing the base64 body. */
+export function createSelfhostQueueEventMessageMeasure() {
+  // Remove the empty identifier's quotes and the two zero digits, then reserve
+  // one comma per message so callers can accumulate costs independently.
+  const fixedBytes = JSON.stringify(queueEventMessage("", 0, 0, "")).length - 4 + 1;
+  return (messageId: string, timestampMillis: number, attempts: number, data: string) => ({
+    message: queueEventMessage(messageId, timestampMillis, attempts, data),
+    bytes:
+      fixedBytes +
+      utf8Bytes(JSON.stringify(messageId)) +
+      String(timestampMillis).length +
+      String(attempts).length +
+      data.length,
+  });
+}
+
+export function selfhostQueueEvent(input: SelfhostQueueEventInput): SelfhostQueueEvent {
   if (
     !EVENT_TOKEN.test(input.batchId) ||
     !EVENT_TOKEN.test(input.script) ||
@@ -286,15 +342,7 @@ export function selfhostQueueEvent(input: {
     }
     seen.add(message.messageId);
   }
-  const event: SelfhostQueueEvent = {
-    protocol: SELFHOST_WORKER_EVENT_PROTOCOL,
-    kind: "queue",
-    batchId: input.batchId,
-    logicalWorkerId: input.script,
-    deploymentId: input.publication,
-    queue: input.queue,
-    messages: input.messages,
-  };
+  const event = queueEventEnvelope(input);
   if (
     new TextEncoder().encode(JSON.stringify(event)).byteLength > MAX_SELFHOST_EVENT_REQUEST_BYTES
   ) {
