@@ -77,7 +77,9 @@ function fixture() {
   const db = new Database(path);
   const sql = createSqliteSql(db);
   const store = createV2Store(sql);
-  const nowMs = Date.now();
+  // SQLite checks artifact write leases against its wall clock. Start each
+  // fixture claim from that clock as the graph is assembled.
+  const now = () => new Date();
   const bytes = new TextEncoder().encode("export default {fetch(){return new Response('held')}}");
   const manifest = new TextEncoder().encode(
     JSON.stringify({
@@ -147,7 +149,7 @@ function fixture() {
   };
   const engine = createTakoformV2Engine({
     sql,
-    now: () => new Date(nowMs),
+    now,
     replayWindowSeconds: 3600,
     authorize: async () => true,
     forms: {
@@ -160,7 +162,7 @@ function fixture() {
       }),
     },
   });
-  const options = { sql, now: () => new Date(nowMs), bundleCustody };
+  const options = { sql, now, bundleCustody };
   const old = createV2ForwardWorkerPublicationState(options);
   const fresh = createV2ForwardContainerWorkerPublicationState(options);
   const generic = createV2WorkerPublicationState(options);
@@ -179,6 +181,7 @@ function fixture() {
     const resource = op ? await store.resource(op.resource_uid) : null;
     if (!op || !resource) throw new Error("fixture source unavailable");
     const token = `fixture-lease-${id}`;
+    const nowMs = now().getTime();
     expect(await store.claim(id, token, nowMs, nowMs + 60_000)).toBe(true);
     expect(await store.markDispatch(id, token, new Date(nowMs).toISOString())).toBe(true);
     return {
@@ -200,6 +203,7 @@ function fixture() {
     };
   }
   async function settle(execution: V2Execution, observed: JsonObject) {
+    const nowMs = now().getTime();
     expect(
       await store.settle({
         id: execution.operationId,
