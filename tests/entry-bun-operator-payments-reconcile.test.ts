@@ -12,15 +12,16 @@ import { base64UrlEncode } from "../src/json.ts";
 const ORIGIN = "https://operator-reconcile-entry.takoserver.test";
 const ENTRY = join(import.meta.dir, "..", "src", "entry-bun.ts");
 const PATH = "/v1/operator/payments/reconcile";
+const LISTENING_PORT = /^takoserver listening on 127\.0\.0\.1:([1-9][0-9]{0,4}) as /u;
 
-function baseEnvironment(home: string, port: number): Record<string, string> {
+function baseEnvironment(home: string): Record<string, string> {
   return {
     PATH: process.env.PATH ?? "/usr/bin:/bin",
     HOME: home,
     TMPDIR: home,
     CI: "1",
     NO_COLOR: "1",
-    PORT: String(port),
+    PORT: "0",
     TAKOSERVER_DATA_ROOT: join(home, "data"),
     TAKOSERVER_PUBLIC_ORIGIN: ORIGIN,
     TAKOSERVER_TAKOFORM_V2_CONFIG: JSON.stringify({
@@ -31,19 +32,48 @@ function baseEnvironment(home: string, port: number): Record<string, string> {
   };
 }
 
-async function unusedPort(): Promise<number> {
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(null, { status: 503 }),
+function boundPort(stdout: ReadableStream<Uint8Array>, deadline: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const decoder = new TextDecoder();
+    let pending = "";
+    let finished = false;
+    const timeout = setTimeout(() => finish(null), Math.max(0, deadline - Date.now()));
+    function finish(port: number | null) {
+      clearTimeout(timeout);
+      finished = true;
+      resolve(port);
+    }
+    // Keep draining stdout after finding the child's listener.
+    void stdout
+      .pipeTo(
+        new WritableStream<Uint8Array>({
+          write(chunk) {
+            if (finished) return;
+            const lines = (pending + decoder.decode(chunk, { stream: true })).split("\n");
+            pending = lines.pop() ?? "";
+            for (const line of lines) {
+              const value = LISTENING_PORT.exec(line)?.[1];
+              if (value === undefined) continue;
+              const port = Number(value);
+              if (port > 65_535) continue;
+              finish(port);
+              return;
+            }
+          },
+        }),
+      )
+      .then(
+        () => finish(null),
+        () => finish(null),
+      );
   });
-  const port = Number(server.port);
-  await server.stop(true);
-  return port;
 }
 
-async function ready(child: ReturnType<typeof Bun.spawn>, port: number): Promise<boolean> {
-  const deadline = Date.now() + 30_000;
+async function ready(
+  child: ReturnType<typeof Bun.spawn>,
+  port: number,
+  deadline: number,
+): Promise<boolean> {
   while (Date.now() < deadline && child.exitCode === null) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/_takoserver/health/ready`, {
@@ -65,17 +95,22 @@ async function withHost(
   probe: (post: (body?: unknown) => Promise<{ status: number; code?: string }>) => Promise<void>,
 ): Promise<void> {
   const base = realpathSync(await mkdtemp(join(tmpdir(), "operator-reconcile-entry-")));
-  const port = await unusedPort();
   const child = Bun.spawn([process.execPath, "--no-env-file", ENTRY], {
     cwd: base,
     stdin: "ignore",
-    stdout: "ignore",
+    stdout: "pipe",
     stderr: "pipe",
-    env: { ...baseEnvironment(base, port), ...extra },
+    env: { ...baseEnvironment(base), ...extra },
   });
   try {
-    if (!(await ready(child, port))) {
-      throw new Error(`Bun entry did not become ready: ${await new Response(child.stderr).text()}`);
+    const deadline = Date.now() + 30_000;
+    const port = await boundPort(child.stdout, deadline);
+    if (port === null || !(await ready(child, port, deadline))) {
+      const detail =
+        child.exitCode === null
+          ? "startup deadline exceeded"
+          : await new Response(child.stderr).text();
+      throw new Error(`Bun entry did not become ready: ${detail}`);
     }
     await probe(async (body) => {
       const response = await fetch(`http://127.0.0.1:${port}${PATH}`, {
