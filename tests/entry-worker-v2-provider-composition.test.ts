@@ -7,36 +7,13 @@ import { createD1Sql } from "../src/sql-d1.ts";
 import { claimFreshStripeModeRealm } from "../src/stripe-mode-realm.ts";
 import { WORKER_BUNDLE_FORM_URL } from "../src/takoform-v2/forms/worker-bundle.ts";
 import type { V2Form } from "../src/takoform-v2/types.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
 const ORIGIN = "https://api.worker-composition.test";
 const BASE = `${ORIGIN}/apis/forms.takoform.com/v2`;
 const FORM = "https://forms.example.test/fixture/WorkerEntryResource/1.0.0";
 const ORG = "org-worker-composition";
 const TOKEN = "worker-composition-fixture-token";
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
-}
 
 async function fixture(name: string): Promise<{ runtime: Miniflare; env: WorkerEnv }> {
   const runtime = new Miniflare({

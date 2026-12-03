@@ -14,6 +14,7 @@ import {
   verifyStripeOnDemandFunding,
 } from "../src/stripe-on-demand-verification.ts";
 import { currentAuditedSchemaMigrations } from "./helpers/audited-schema-fixture.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 import {
   HOSTED_BILLING_REALM_TEST_INSTANT,
   seedHostedBillingRealmTestPin,
@@ -486,27 +487,3 @@ test("native D1 dispatch and original on-demand money preserve atomic custody", 
     }
   }
 }, 60_000);
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
-}

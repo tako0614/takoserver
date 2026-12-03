@@ -7,6 +7,7 @@ import { MIGRATIONS } from "../src/db-schema.ts";
 import { bytesDigest } from "../src/json.ts";
 import { createD1Sql } from "../src/sql-d1.ts";
 import { claimFreshStripeModeRealm } from "../src/stripe-mode-realm.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
 const ORIGIN = "https://api.private-entry.test";
 const BASE = `${ORIGIN}/apis/forms.takoform.com/v2`;
@@ -17,30 +18,6 @@ const TOKEN = "synthetic-private-entry-api-key";
 const SECRET = "synthetic-worker-entry-private-value";
 const KEY_A = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const KEY_B = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
-}
 
 async function runtimeWithKey(
   name: string,
