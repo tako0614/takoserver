@@ -15,16 +15,19 @@ import {
   WORKER_DEPLOYMENT_FORM_URL,
   WORKER_VERSION_FORM_URL,
 } from "./forms/worker-specs.ts";
+import type { V2AdmissionPredicate } from "./types.ts";
 import {
-  TakoformV2Error,
-  type V2AdmissionPredicate,
-  type V2ReferenceRequirement,
-} from "./types.ts";
+  busy,
+  createWorkerAdmissionEvidence,
+  exactAdmissionRows as exactRows,
+  readOneAdmissionRow as one,
+  isSettledAdmissionResource as settled,
+  type WorkerAdmissionEvidence,
+} from "./worker-admission-evidence.ts";
 import type { V2WorkflowClassAdmission } from "./workflow-backend.ts";
 
 const CAPTURE_READ_BATCH_SIZE = 64;
 
-type Evidence = { readonly table: string; readonly key: readonly string[]; readonly rows: Row[] };
 type Version = {
   readonly uid: string;
   readonly bundleUid: string | null;
@@ -33,67 +36,18 @@ type Version = {
 };
 type Capture = {
   readonly readPlan: readonly SqlStatement[];
-  readonly evidence: readonly Evidence[];
+  readonly evidence: readonly WorkerAdmissionEvidence[];
   readonly versions: readonly Version[];
   readonly activeVersionUids: ReadonlySet<string>;
   readonly vector: string;
 };
 
-const busy = () => new TakoformV2Error("resource_busy", 409);
 const json = (value: unknown): JsonObject => {
   if (typeof value !== "string") throw busy();
   const parsed: unknown = JSON.parse(value);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw busy();
   return parsed as JsonObject;
 };
-const one = async (sql: Sql, query: string, params: readonly SqlParam[]): Promise<Row> => {
-  const rows = await sql.query(query, params);
-  if (rows.length !== 1 || !rows[0]) throw busy();
-  return rows[0];
-};
-const settled = (resource: Row, operation: Row): boolean =>
-  resource.deleted_at === null &&
-  resource.phase === "idle" &&
-  resource.busy_operation === null &&
-  resource.generation === resource.observed_generation &&
-  resource.last_operation === operation.id &&
-  operation.resource_uid === resource.uid &&
-  operation.principal === resource.principal &&
-  operation.backend_id === resource.backend_id &&
-  operation.target_key === resource.target_key &&
-  operation.generation === resource.generation &&
-  operation.action !== "delete" &&
-  operation.status === "succeeded" &&
-  operation.effect === "complete" &&
-  operation.accepted_spec_json === resource.spec_json;
-
-function exactRows(evidence: Evidence): V2AdmissionPredicate {
-  const columns = Object.keys(evidence.rows[0] ?? {});
-  if (
-    !/^[a-z_][a-z_0-9]*$/u.test(evidence.table) ||
-    evidence.key.some((column) => !columns.includes(column)) ||
-    columns.some((column) => !/^[a-z_][a-z_0-9]*$/u.test(column))
-  )
-    throw busy();
-  if (evidence.rows.length === 0) return { sql: "1", params: [] };
-  // A left-deep AND over every captured column exceeds D1's expression depth
-  // once the Host embeds this CAS in its atomic acceptance batch. Row-value
-  // IS retains each column's null-safe scalar comparison without that depth.
-  const actual = columns.map((column) => `actual."${column}"`);
-  const expected = columns.map((column) => `json_extract(expected.value, '$."${column}"')`);
-  const compare =
-    columns.length === 1
-      ? `${actual[0]} IS ${expected[0]}`
-      : `(${actual.join(", ")}) IS (${expected.join(", ")})`;
-  const keys = evidence.key
-    .map((column) => `actual."${column}" = json_extract(expected.value, '$."${column}"')`)
-    .join(" AND ");
-  return {
-    sql: `NOT EXISTS (SELECT 1 FROM json_each(?) expected WHERE NOT EXISTS
-      (SELECT 1 FROM ${evidence.table} actual WHERE ${keys} AND ${compare}))`,
-    params: [JSON.stringify(evidence.rows)],
-  };
-}
 
 /** One short-lived accepted SQL vector, never a second Resource ledger. */
 async function capture(input: {
@@ -123,75 +77,10 @@ async function capture(input: {
       throw busy();
     },
   };
-  const evidence = new Map<string, Evidence>();
-  const add = (table: string, key: readonly string[], row: Row) => {
-    const current = evidence.get(table) ?? { table, key, rows: [] };
-    const id = key.map((column) => String(row[column])).join("\0");
-    const existing = current.rows.find(
-      (item) => key.map((column) => String(item[column])).join("\0") === id,
-    );
-    if (existing && canonicalJson(existing as JsonObject) !== canonicalJson(row as JsonObject))
-      throw busy();
-    if (!existing) current.rows.push(row);
-    evidence.set(table, current);
-  };
-  const resource = async (uid: string, form: string): Promise<Row> => {
-    const row = await one(sql, "SELECT * FROM tf_v2_resources WHERE uid = ?", [uid]);
-    if (
-      row.form_url !== form ||
-      row.principal !== input.principal ||
-      row.space !== input.space ||
-      row.target_key !== input.targetKey ||
-      row.deleted_at !== null
-    )
-      throw busy();
-    add("tf_v2_resources", ["uid"], row);
-    return row;
-  };
-  const operation = async (id: string): Promise<Row> => {
-    const row = await one(sql, "SELECT * FROM tf_v2_operations WHERE id = ?", [id]);
-    add("tf_v2_operations", ["id"], row);
-    return row;
-  };
-  const references = async (
-    operationId: string,
-    referrerUid: string,
-    expected: readonly V2ReferenceRequirement[],
-  ): Promise<void> => {
-    const set = await one(
-      sql,
-      "SELECT * FROM tf_v2_operation_reference_sets WHERE operation_id = ?",
-      [operationId],
-    );
-    if (set.sealed !== 1) throw busy();
-    add("tf_v2_operation_reference_sets", ["operation_id"], set);
-    const actual = await sql.query(
-      "SELECT * FROM tf_v2_operation_references WHERE operation_id = ? ORDER BY target_uid",
-      [operationId],
-    );
-    if (actual.length !== expected.length) throw busy();
-    for (const requirement of expected) {
-      const row = actual.find((candidate) => candidate.target_uid === requirement.resourceUid);
-      const path = requirement.targetSpecMatch
-        ? `$.${requirement.targetSpecMatch.path.join(".")}`
-        : null;
-      if (
-        !row ||
-        row.form_url !== requirement.formUrl ||
-        row.readiness !== requirement.readiness ||
-        row.target_spec_path !== path ||
-        row.target_spec_equals !== (requirement.targetSpecMatch?.equals ?? null)
-      )
-        throw busy();
-      add("tf_v2_operation_references", ["operation_id", "target_uid"], row);
-      const edge = await one(
-        sql,
-        "SELECT * FROM tf_v2_resource_references WHERE target_uid = ? AND referrer_uid = ?",
-        [requirement.resourceUid, referrerUid],
-      );
-      add("tf_v2_resource_references", ["target_uid", "referrer_uid"], edge);
-    }
-  };
+  const { add, resource, operation, references, snapshot } = createWorkerAdmissionEvidence(
+    sql,
+    input,
+  );
 
   const worker = await resource(input.workerUid, MODULE_WORKER_FORM_URL);
   if (!settled(worker, await operation(String(worker.last_operation)))) throw busy();
@@ -367,15 +256,7 @@ async function capture(input: {
       bundleObserved: json(bundle.observed_json),
     });
   }
-  const ordered = [...evidence.values()].map((item) => ({
-    ...item,
-    rows: [...item.rows].sort((a, b) =>
-      item.key
-        .map((column) => String(a[column]))
-        .join("\0")
-        .localeCompare(item.key.map((column) => String(b[column])).join("\0")),
-    ),
-  }));
+  const ordered = snapshot();
   return {
     readPlan: Object.freeze(readPlan),
     evidence: ordered,

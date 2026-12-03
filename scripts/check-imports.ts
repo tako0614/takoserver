@@ -183,6 +183,12 @@ const LAYERS: readonly Layer[] = [
     may: ["domain"],
   },
   {
+    // The two class admission owners share read-only Core evidence and predicates.
+    name: "v2-worker-admission-evidence",
+    match: /^src\/takoform-v2\/worker-admission-evidence\.ts$/u,
+    may: ["core", "v2-contract"],
+  },
+  {
     name: "v2-workflow-manager",
     match: /^src\/takoform-v2\/workflow-(?:backend|class-admission)\.ts$/u,
     may: ["core", "domain", "v2-contract", "v2-form", "v2-workflow-manager"],
@@ -1170,6 +1176,12 @@ for (const path of walk("src")) {
       violations.push(`${path} (${layer.name}) imports unclassified module ${target}`);
       continue;
     }
+    // Workflow class admission shares a layer with its execution backend.
+    // Only the two class admission modules own this evidence read.
+    const exactWorkerAdmissionEvidenceEdge =
+      target === "src/takoform-v2/worker-admission-evidence.ts" &&
+      (path === "src/takoform-v2/actor-namespace-admission.ts" ||
+        path === "src/takoform-v2/workflow-class-admission.ts");
     const exactHostAcceptanceEdge =
       target === "src/takoform-v2/host-acceptance.ts" &&
       [
@@ -1318,6 +1330,7 @@ for (const path of walk("src")) {
         );
     if (
       !layer.may.includes(targetLayer.name) &&
+      !exactWorkerAdmissionEvidenceEdge &&
       !exactHostAcceptanceEdge &&
       !exactHostAcceptanceCompositionTypeEdge(path, target) &&
       !exactContainerHostAcceptanceEdge &&
