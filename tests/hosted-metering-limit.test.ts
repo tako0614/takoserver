@@ -13,6 +13,7 @@ import { type Sql, SqlError } from "../src/ports.ts";
 import { createD1Sql } from "../src/sql-d1.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createStripeBillingStore } from "../src/stripe-billing-store.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
 const ORG = "hosted_meter_org";
 const NOW = "2026-10-15T00:00:00.000Z";
@@ -564,27 +565,3 @@ test("native D1 keeps Hosted default holds and frozen metering guards atomic", a
     await runtime.dispose();
   }
 }, 60_000);
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
-}

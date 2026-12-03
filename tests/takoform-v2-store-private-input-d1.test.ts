@@ -6,6 +6,7 @@ import type { Sql } from "../src/ports.ts";
 import { createD1Sql } from "../src/sql-d1.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
 import { createV2Store } from "../src/takoform-v2/store.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
 const createdAt = "2026-10-08T00:00:00.000Z";
 const retainUntil = "2026-10-09T00:00:00.000Z";
@@ -15,30 +16,6 @@ function migration(name: string): string {
   const found = MIGRATIONS.find((entry) => entry.name === name);
   if (!found) throw new Error(`missing ${name}`);
   return found.sql;
-}
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
 }
 
 async function seed(sql: Sql, id: string, withTransfer: boolean): Promise<void> {

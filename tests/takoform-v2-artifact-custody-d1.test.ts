@@ -10,6 +10,7 @@ import {
   createWorkerBundleCustody,
   createWorkerBundleForm,
 } from "../src/takoform-v2/forms/worker-bundle-backend.ts";
+import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
 const MANIFEST_URL = "https://artifacts.example.test/d1-bundle/manifest.json";
 const FILE_URL = "https://artifacts.example.test/d1-bundle/index.mjs";
@@ -211,27 +212,3 @@ test("native D1 custody verifies its own BLOB readback and survives source remov
     await runtime.dispose();
   }
 }, 30_000);
-
-function splitMigration(source: string): readonly string[] {
-  const statements: string[] = [];
-  let rest = source.replace(/^\s*--.*$/gmu, "").trim();
-  while (rest.length > 0) {
-    if (/^CREATE\s+(?:TEMP\s+)?TRIGGER\b/iu.test(rest)) {
-      const end = /^END\s*;/imu.exec(rest);
-      if (!end || end.index === undefined) throw new Error("incomplete migration trigger");
-      const boundary = end.index + end[0].length;
-      statements.push(rest.slice(0, boundary).trim());
-      rest = rest.slice(boundary).trim();
-      continue;
-    }
-    const boundary = rest.indexOf(";");
-    if (boundary < 0) {
-      statements.push(rest);
-      break;
-    }
-    const statement = rest.slice(0, boundary).trim();
-    if (statement) statements.push(statement);
-    rest = rest.slice(boundary + 1).trim();
-  }
-  return statements;
-}
