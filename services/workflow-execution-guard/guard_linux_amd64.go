@@ -87,6 +87,15 @@ func Run(options Options) error {
 		writer.stop()
 	}()
 
+	finishInputRejection := func(id int64, code Code) error {
+		if cleanupErr := controller.stopAndReap(code); cleanupErr != nil {
+			return cleanupErr
+		}
+		// Preserve the input rejection when the reply cannot be delivered.
+		_ = writer.sendAndWait(reply{ID: id, Kind: "error", Code: code})
+		return nil
+	}
+
 	finishCommandFailure := func(id int64, code Code, commandErr error) error {
 		if cleanupErr := controller.stopAndReap(code); cleanupErr != nil {
 			return cleanupErr
@@ -113,31 +122,25 @@ func Run(options Options) error {
 				if code == "" {
 					code = CodeInvalidFrame
 				}
-				cleanupErr := controller.stopAndReap(code)
-				if cleanupErr != nil {
+				if cleanupErr := finishInputRejection(0, code); cleanupErr != nil {
 					return cleanupErr
 				}
-				_ = writer.sendAndWait(reply{ID: 0, Kind: "error", Code: code})
 				return guardError(code, event.err)
 			}
 
 			request, err := decodeRequest(event.raw)
 			if err != nil {
 				code := errorCode(err, CodeInvalidFrame)
-				cleanupErr := controller.stopAndReap(code)
-				if cleanupErr != nil {
+				if cleanupErr := finishInputRejection(request.ID, code); cleanupErr != nil {
 					return cleanupErr
 				}
-				_ = writer.sendAndWait(reply{ID: request.ID, Kind: "error", Code: code})
 				return err
 			}
 			if err := validateRequestID(lastRequestID, request.ID); err != nil {
 				code := errorCode(err, CodeInvalidID)
-				cleanupErr := controller.stopAndReap(code)
-				if cleanupErr != nil {
+				if cleanupErr := finishInputRejection(request.ID, code); cleanupErr != nil {
 					return cleanupErr
 				}
-				_ = writer.sendAndWait(reply{ID: request.ID, Kind: "error", Code: code})
 				return err
 			}
 			lastRequestID = request.ID
