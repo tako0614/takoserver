@@ -2,8 +2,18 @@ import { isSha256Digest as isDigest } from "../json.ts";
 import type { Row, Sql } from "../ports.ts";
 import type { ResourceListing } from "./inventory-store.ts";
 import type { TakoformStoredRelation } from "./relations.ts";
-import { recordValue } from "./stored-values.ts";
-import type { TakoformStoredResource, TakoformV1Alpha3FormRef } from "./types.ts";
+import { recordValue, text } from "./stored-values.ts";
+import type { ResourceAddress, TakoformStoredResource, TakoformV1Alpha3FormRef } from "./types.ts";
+
+export interface ResourceWithRelations {
+  readonly listing: ResourceListing;
+  readonly relations: readonly TakoformStoredRelation[];
+}
+
+export interface RelatedResource {
+  readonly resource: TakoformStoredResource;
+  readonly relations: readonly TakoformStoredRelation[];
+}
 
 /** One same-space, lifecycle-attested Resource relation snapshot. */
 export interface ResourceRelationTargetSnapshot {
@@ -12,9 +22,136 @@ export interface ResourceRelationTargetSnapshot {
   readonly target: ResourceListing;
 }
 
-/** Reads one lifecycle-attested relation and both Resources from the same SQL snapshot. */
-export function createResourceRelationSnapshotReadback(sql: Pick<Sql, "query">) {
+export interface ResourceRelationReadback {
+  readRelations(address: ResourceAddress): Promise<readonly TakoformStoredRelation[]>;
+  relationHolders(tenantId: string, targetUid: string): Promise<readonly string[]>;
+  resourcesByRelation(input: {
+    readonly tenantId: string;
+    readonly space: string;
+    readonly sourceApiVersion: string;
+    readonly sourceKind: string;
+    readonly relation: string;
+    readonly targetUid: string;
+    readonly limit: number;
+  }): Promise<readonly RelatedResource[]>;
+
+  /** Whether following QueueConsumer dead-letter edges reaches another queue. */
+  queuePathReaches(input: {
+    readonly tenantId: string;
+    readonly space: string;
+    readonly fromQueueUid: string;
+    readonly toQueueUid: string;
+  }): Promise<boolean>;
+
+  /** One UID-scoped snapshot used by authorities that must bind Resource and relations together. */
+  resourceWithRelationsByUid(tenantId: string, uid: string): Promise<ResourceWithRelations | null>;
+
+  /** One atomic source/relation/target snapshot with both live lifecycle attestations. */
+  resourceWithRelationTargetByUid(
+    tenantId: string,
+    sourceUid: string,
+    pointer: string,
+  ): Promise<ResourceRelationTargetSnapshot | null>;
+}
+
+export function createResourceRelationReadback(
+  sql: Pick<Sql, "query">,
+  resourceListing: (row: Row) => ResourceListing,
+): ResourceRelationReadback {
   return {
+    async readRelations(address): Promise<readonly TakoformStoredRelation[]> {
+      const rows = await sql.query(
+        `SELECT relations_json FROM tf_resources
+         WHERE tenant_id = ? AND space = ? AND api_version = ? AND kind = ? AND name = ?`,
+        [address.tenantId, address.space, address.apiVersion, address.kind, address.name],
+      );
+      const row = rows[0];
+      return row ? storedRelations(text(row.relations_json)) : [];
+    },
+
+    async relationHolders(tenantId, targetUid): Promise<readonly string[]> {
+      const rows = await sql.query(
+        `SELECT DISTINCT resource.api_version, resource.kind, resource.name
+         FROM tf_resources AS resource, json_each(resource.relations_json) AS relation
+         WHERE resource.tenant_id = ?
+           AND json_extract(relation.value, '$.targetUid') = ?
+         ORDER BY resource.api_version, resource.kind, resource.name
+         LIMIT 2`,
+        [tenantId, targetUid],
+      );
+      return rows.map((row) => `${text(row.api_version)}/${text(row.kind)}/${text(row.name)}`);
+    },
+
+    async resourcesByRelation(input): Promise<readonly RelatedResource[]> {
+      const rows = await sql.query(
+        `SELECT DISTINCT resource.resource_json, resource.relations_json
+         FROM tf_resources AS resource, json_each(resource.relations_json) AS relation
+         WHERE resource.tenant_id = ?
+           AND resource.space = ?
+           AND resource.api_version = ?
+           AND resource.kind = ?
+           AND json_extract(relation.value, '$.relation') = ?
+           AND json_extract(relation.value, '$.targetUid') = ?
+         ORDER BY resource.name
+         LIMIT ?`,
+        [
+          input.tenantId,
+          input.space,
+          input.sourceApiVersion,
+          input.sourceKind,
+          input.relation,
+          input.targetUid,
+          input.limit,
+        ],
+      );
+      return rows.map((row) => ({
+        resource: JSON.parse(text(row.resource_json)) as TakoformStoredResource,
+        relations: storedRelations(text(row.relations_json)),
+      }));
+    },
+
+    async queuePathReaches(input): Promise<boolean> {
+      const rows = await sql.query(
+        `WITH RECURSIVE dead_letter_path(queue_uid) AS (
+           VALUES (?)
+           UNION
+           SELECT json_extract(dead_letter.value, '$.targetUid')
+           FROM dead_letter_path AS path
+           JOIN tf_resources AS consumer
+             ON consumer.tenant_id = ?
+            AND consumer.space = ?
+            AND (consumer.api_version = 'edge.forms.takoform.com'
+                 OR consumer.api_version LIKE 'edge.forms.takoform.com/%')
+            AND consumer.kind = 'QueueConsumer'
+           JOIN json_each(consumer.relations_json) AS drained
+             ON json_extract(drained.value, '$.relation') = '/queue'
+            AND json_extract(drained.value, '$.targetUid') = path.queue_uid
+           JOIN json_each(consumer.relations_json) AS dead_letter
+             ON json_extract(dead_letter.value, '$.relation') = '/deadLetterQueue'
+         )
+         SELECT 1 AS found FROM dead_letter_path WHERE queue_uid = ? LIMIT 1`,
+        [input.fromQueueUid, input.tenantId, input.space, input.toQueueUid],
+      );
+      return rows.length === 1;
+    },
+
+    async resourceWithRelationsByUid(tenantId, uid) {
+      const rows = await sql.query(
+        `SELECT space, api_version, kind, name, uid, generation, revision,
+                updated_at, resource_json, relations_json
+         FROM tf_resources
+         WHERE tenant_id = ? AND uid = ?
+         LIMIT 2`,
+        [tenantId, uid],
+      );
+      if (rows.length === 0) return null;
+      if (rows.length !== 1 || !rows[0]) throw new Error("duplicate_resource_uid");
+      return {
+        listing: resourceListing(rows[0]),
+        relations: storedRelations(text(rows[0].relations_json)),
+      };
+    },
+
     async resourceWithRelationTargetByUid(
       tenantId: string,
       sourceUid: string,
@@ -145,6 +282,12 @@ export function createResourceRelationSnapshotReadback(sql: Pick<Sql, "query">) 
       return { source, relation, target };
     },
   };
+}
+
+function storedRelations(value: string): readonly TakoformStoredRelation[] {
+  const parsed: unknown = JSON.parse(value);
+  if (!Array.isArray(parsed)) throw new TypeError("invalid stored Takoform relations");
+  return parsed as readonly TakoformStoredRelation[];
 }
 
 function snapshotResourceListing(row: Row, prefix: "source" | "target"): ResourceListing | null {
