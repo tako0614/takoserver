@@ -1,4 +1,4 @@
-import type { TakoformInterfaceRef } from "./interface-ref.ts";
+import { sameInterface, type TakoformInterfaceRef } from "./interface-ref.ts";
 import type { Clock, Row, Sql } from "./ports.ts";
 import type { ResourceDeployment, ResourceDeploymentStore } from "./resource-deployments.ts";
 
@@ -457,15 +457,6 @@ function timestamp(value: unknown): string {
     throw new Error("resource_attachment_row_invalid");
   }
   return new Date(value).toISOString();
-}
-
-function sameInterface(left: TakoformInterfaceRef, right: TakoformInterfaceRef): boolean {
-  return (
-    left.apiVersion === right.apiVersion &&
-    left.name === right.name &&
-    left.version === right.version &&
-    left.schemaDigest === right.schemaDigest
-  );
 }
 
 function safeResolution(value: AttachmentResolution): AttachmentResolution {

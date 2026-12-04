@@ -1071,6 +1071,7 @@ describe("split Takoserver Worker surfaces", () => {
       "src/generated/takoform-forward-candidate-catalog.ts",
       "src/generated/takoform-stable-error-taxonomy.ts",
       "src/generated/takoform-stable-v1-catalog.ts",
+      "src/interface-ref.ts",
       "src/json.ts",
       "src/money.ts",
       "src/ports.ts",

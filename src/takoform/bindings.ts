@@ -4,6 +4,8 @@ import type {
   TakoformInterfaceRef,
 } from "./types.ts";
 
+export { sameInterface } from "../interface-ref.ts";
+
 const DIGEST = /^sha256:[0-9a-f]{64}$/u;
 const CONTRACT_NAME = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/u;
 const VERSION = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
@@ -55,15 +57,6 @@ export function installedBindings(input: readonly InstalledTakoformBinding[]): B
 
 export function bindingKey(ref: TakoformBindingRef): string {
   return `${ref.name}\0${ref.version}\0${ref.schemaDigest}`;
-}
-
-export function sameInterface(left: TakoformInterfaceRef, right: TakoformInterfaceRef): boolean {
-  return (
-    left.apiVersion === right.apiVersion &&
-    left.name === right.name &&
-    left.version === right.version &&
-    left.schemaDigest === right.schemaDigest
-  );
 }
 
 function validateBindingRef(ref: TakoformBindingRef): void {
