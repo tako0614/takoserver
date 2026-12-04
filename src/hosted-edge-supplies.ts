@@ -1,5 +1,6 @@
 import { validateOfferingId } from "./catalog.ts";
 import type { PricePlan, ProviderInstallation, SupplyContract } from "./catalog-compiler.ts";
+import { EDGE_IDENTITY_CLASSES as HOSTED_EDGE_IDENTITY_CLASSES } from "./edge-identity-classes.ts";
 import {
   parseHostedPlacement,
   parseHostedPricePlan,
@@ -12,12 +13,7 @@ import { parseStrictJson } from "./strict-json.ts";
 
 export const HOSTED_EDGE_SUPPLIES_KIND = "takoserver.hosted-edge-supplies@v2" as const;
 
-export const HOSTED_EDGE_IDENTITY_CLASSES = {
-  ModuleWorker: "compute.edge",
-  EdgeKVNamespace: "storage.kv",
-  SQLiteDatabase: "database.sqlite",
-  AtLeastOnceQueue: "messaging.queue",
-} as const;
+export { HOSTED_EDGE_IDENTITY_CLASSES };
 
 export type HostedEdgeIdentityKind = keyof typeof HOSTED_EDGE_IDENTITY_CLASSES;
 
