@@ -1,6 +1,6 @@
 import { type Child, h, svg, text } from "./dom.ts";
 import { consoleLocale, tr } from "./i18n.ts";
-import type { Async } from "./reactive.ts";
+import type { Async, Signal } from "./reactive.ts";
 import { effect, signal } from "./reactive.ts";
 
 /** The pieces every screen is built from. */
@@ -504,6 +504,76 @@ export function bindSearchShortcut(
       onClear?.();
     });
   }
+}
+
+export function listFilterToolbar(options: {
+  readonly id: string;
+  readonly label: () => string;
+  readonly filter: Signal<string>;
+  readonly total: () => number;
+  readonly matched: () => number;
+  readonly isActive: () => boolean;
+}): { readonly element: HTMLElement; readonly clear: () => void } {
+  const { id, label, filter, total, matched, isActive } = options;
+  const input = h("input", {
+    class: "input",
+    id,
+    name: "filter",
+    autocomplete: "off",
+    type: "search",
+    placeholder: label(),
+    "aria-label": label(),
+    value: "",
+    onInput: (event: Event) => filter.set((event.target as HTMLInputElement).value),
+  });
+  const clear = (): void => {
+    input.value = "";
+    filter.set("");
+    input.focus?.();
+  };
+  bindSearchShortcut(input, () => filter.set(""), isActive);
+  // Keep the status live region exposed in the accessibility tree even while
+  // inactive (visually-hidden rather than display: none) so the very first
+  // filter keystroke or paste is announced reliably by screen readers.
+  const count = h("span", {
+    class: "filter-count visually-hidden",
+    role: "status",
+    "aria-live": "polite",
+  });
+  const clearButton = h(
+    "button",
+    {
+      class: "btn btn--ghost btn--sm",
+      type: "button",
+      "aria-label": tr("絞り込みをクリア", "Clear filter"),
+      hidden: true,
+      onClick: clear,
+    },
+    tr("クリア", "Clear"),
+  );
+  effect(() => {
+    const active = filter() !== "";
+    count.className = active ? "filter-count" : "filter-count visually-hidden";
+    clearButton.hidden = !active;
+    count.replaceChildren(
+      active ? text(tr(`${matched()} / ${total()} 件`, `${matched()} of ${total()}`)) : text(""),
+    );
+  });
+  return {
+    clear,
+    element: h(
+      "div",
+      { class: "toolbar" },
+      h(
+        "div",
+        { class: "search-box" },
+        input,
+        h("kbd", { class: "kbd-hint", "aria-hidden": "true" }, "/"),
+      ),
+      count,
+      clearButton,
+    ),
+  };
 }
 
 /**

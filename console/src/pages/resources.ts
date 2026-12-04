@@ -3,7 +3,7 @@ import { type Child, h, live, text } from "../dom.ts";
 import { firstRunNote, once } from "../first-run.ts";
 import { formName } from "../forms.ts";
 import { tr } from "../i18n.ts";
-import { effect, resource, signal } from "../reactive.ts";
+import { resource, signal } from "../reactive.ts";
 import {
   canReplayResourceIntent,
   sendResourceIntent,
@@ -16,13 +16,13 @@ import { api, captureSelectedOrganizationScope, currentOrganization } from "../s
 import {
   ago,
   badge,
-  bindSearchShortcut,
   card,
   copyable,
   empty,
   explain,
   ICON,
   icon,
+  listFilterToolbar,
   refreshButton,
   whenReady,
 } from "../ui.ts";
@@ -79,7 +79,14 @@ export function resourcesPage(organizationId: string): Child {
   const filter = signal("");
   const totalScoped = signal(0);
   const matchedCount = signal(0);
-  const filterControls = createFilterToolbar(filter, totalScoped, matchedCount, isCurrentPage);
+  const filterControls = listFilterToolbar({
+    id: "resources-filter",
+    label: () => tr("名前またはFormで絞り込み", "Filter by name or Form"),
+    filter,
+    total: totalScoped,
+    matched: matchedCount,
+    isActive: isCurrentPage,
+  });
   const onlyForm = route().query.get("form");
   const additional = signal<readonly ResourceSummary[]>([]);
   const continuation = signal<{ readonly cursor?: string } | null>(null);
@@ -479,73 +486,6 @@ export function resourcesPage(organizationId: string): Child {
       ),
     ),
   );
-}
-
-function createFilterToolbar(
-  filter: ReturnType<typeof signal<string>>,
-  total: ReturnType<typeof signal<number>>,
-  matched: ReturnType<typeof signal<number>>,
-  isActive: () => boolean,
-): { readonly element: Child; readonly clear: () => void } {
-  const input = h("input", {
-    class: "input",
-    id: "resources-filter",
-    name: "filter",
-    autocomplete: "off",
-    type: "search",
-    placeholder: tr("名前またはFormで絞り込み", "Filter by name or Form"),
-    "aria-label": tr("名前またはFormで絞り込み", "Filter by name or Form"),
-    value: "",
-    onInput: (event: Event) => filter.set((event.target as HTMLInputElement).value),
-  });
-  const clear = (): void => {
-    input.value = "";
-    filter.set("");
-    input.focus?.();
-  };
-  bindSearchShortcut(input, () => filter.set(""), isActive);
-  // Keep the status live region exposed in the accessibility tree even while
-  // inactive (visually-hidden rather than display: none) so the very first
-  // filter keystroke or paste is announced reliably by screen readers.
-  const count = h("span", {
-    class: "filter-count visually-hidden",
-    role: "status",
-    "aria-live": "polite",
-  });
-  const clearButton = h(
-    "button",
-    {
-      class: "btn btn--ghost btn--sm",
-      type: "button",
-      "aria-label": tr("絞り込みをクリア", "Clear filter"),
-      hidden: true,
-      onClick: clear,
-    },
-    tr("クリア", "Clear"),
-  );
-  effect(() => {
-    const active = filter() !== "";
-    count.className = active ? "filter-count" : "filter-count visually-hidden";
-    clearButton.hidden = !active;
-    count.replaceChildren(
-      active ? text(tr(`${matched()} / ${total()} 件`, `${matched()} of ${total()}`)) : text(""),
-    );
-  });
-  return {
-    clear,
-    element: h(
-      "div",
-      { class: "toolbar" },
-      h(
-        "div",
-        { class: "search-box" },
-        input,
-        h("kbd", { class: "kbd-hint", "aria-hidden": "true" }, "/"),
-      ),
-      count,
-      clearButton,
-    ),
-  };
 }
 
 /** Says which Form the list is narrowed to, with the way back to all of them. */
