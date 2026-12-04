@@ -1176,9 +1176,11 @@ export function createWorkerdRuntime(options: WorkerdRuntimeOptions): HostedWork
       throw failure;
     }
     const initialSocketTransition = privateSocketTransition;
-    let graphProved = false;
-    let workflowAdmissionRejected = false;
-    let effectStarted = false;
+    let progress:
+      | "before-effects"
+      | "effects-started"
+      | "native-graph-proved"
+      | "workflow-refused" = "before-effects";
     try {
       const before = activated(previous);
       const after = activated(published);
@@ -1194,14 +1196,14 @@ export function createWorkerdRuntime(options: WorkerdRuntimeOptions): HostedWork
       // commits. Clear only the changing scripts first so an external event
       // selector cannot mistake either side of that crossing for committed.
       await assertFence?.();
-      effectStarted = true;
+      progress = "effects-started";
       if (changed) await writeActivation(activationPath, indeterminate);
       await assertFence?.();
       await writeRendered(published, workflowGraph, assertFence);
       await assertFence?.();
       await options.onReload?.(configPath);
       await proveRendered(published, workflowGraph);
-      graphProved = options.onReload !== undefined;
+      if (options.onReload !== undefined) progress = "native-graph-proved";
       if (assertFence && options.isReady?.() !== true) {
         throw new Error("worker runtime is not ready");
       }
@@ -1220,7 +1222,7 @@ export function createWorkerdRuntime(options: WorkerdRuntimeOptions): HostedWork
         options.workflowForwardLifecycle &&
         options.workflowForwardLifecycle.activated(workflowGraph.publications) !== true
       ) {
-        workflowAdmissionRejected = true;
+        progress = "workflow-refused";
         throw new Error("Workflow forward graph could not be admitted");
       }
       await assertFence?.();
@@ -1228,8 +1230,8 @@ export function createWorkerdRuntime(options: WorkerdRuntimeOptions): HostedWork
         throw new Error("worker runtime is not ready");
       }
     } catch (failure) {
-      if (!effectStarted) throw failure;
-      if (workflowAdmissionRejected) {
+      if (progress === "before-effects") throw failure;
+      if (progress === "workflow-refused") {
         if (serviceSocketDirectory !== undefined) privateSocketUncertain = true;
         await clearFailedActorActivation(failure);
         throw failure;
@@ -1244,7 +1246,7 @@ export function createWorkerdRuntime(options: WorkerdRuntimeOptions): HostedWork
         await clearFailedActorActivation(failure);
         throw failure;
       }
-      if (serviceSocketDirectory !== undefined && !graphProved) {
+      if (serviceSocketDirectory !== undefined && progress !== "native-graph-proved") {
         // A timed-out/throwing reload can still bind listeners after this
         // catch. Only external stop/reap and a fresh runtime/socket directory
         // can recover it; do not race that process with a rollback sweep.
