@@ -25,6 +25,14 @@ export type TakoformSqliteMigrationSelection = TakoformApplySelection | Takoform
 
 export type TakoformOperation = "create" | "read" | "update" | "delete" | "import" | "observe";
 
+export interface ResourceAddress {
+  readonly tenantId: string;
+  readonly space: string;
+  readonly apiVersion: string;
+  readonly kind: string;
+  readonly name: string;
+}
+
 export interface InstalledTakoformForm {
   readonly identity: {
     readonly formRef: TakoformV1Alpha3FormRef;
