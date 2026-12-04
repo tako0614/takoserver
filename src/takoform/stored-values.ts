@@ -1,5 +1,9 @@
 import { isSha256Digest } from "../json.ts";
-import { TakoformHostError, type TakoformV1Alpha3FormRef } from "./types.ts";
+import {
+  TakoformHostError,
+  type TakoformStoredResource,
+  type TakoformV1Alpha3FormRef,
+} from "./types.ts";
 
 export function recordValue(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -47,4 +51,18 @@ export function resourceAttestationFormRef(value: unknown): TakoformV1Alpha3Form
     definitionVersion: parsed.definitionVersion,
     schemaDigest: parsed.schemaDigest,
   };
+}
+
+export function exactResourceDigests(
+  resource: TakoformStoredResource,
+): readonly [`sha256:${string}` | null, `sha256:${string}` | null] {
+  const packageDigest = resource.form.packageDigest;
+  const implementationDigest = resource.form.implementationDigest;
+  if (packageDigest === undefined && implementationDigest === undefined) {
+    return [null, null];
+  }
+  if (!isSha256Digest(packageDigest) || !isSha256Digest(implementationDigest)) {
+    throw new TakoformHostError("form_unavailable", 503);
+  }
+  return [packageDigest, implementationDigest];
 }
