@@ -242,23 +242,8 @@ func (c *Client) DeleteOriginActivation(ctx context.Context, reservationID, endp
 }
 
 func decodeOriginReservation(reader io.Reader) (originReservationResponse, error) {
-	raw, err := io.ReadAll(io.LimitReader(reader, maxResponseBytes+1))
-	if err != nil {
-		return originReservationResponse{}, errors.New("Takoserver worker endpoint origin reservation returned an invalid response")
-	}
-	if len(raw) > maxResponseBytes {
-		return originReservationResponse{}, errors.New("Takoserver worker endpoint origin reservation response is too large")
-	}
-	if err := rejectDuplicateResponseJSONKeys(raw); err != nil {
-		return originReservationResponse{}, err
-	}
 	var wire originReservationResponse
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&wire); err != nil {
-		return originReservationResponse{}, errors.New("Takoserver worker endpoint origin reservation returned an invalid response")
-	}
-	if err := requireEOF(decoder); err != nil {
+	if err := decodeResponseJSON(reader, &wire, "Takoserver worker endpoint origin reservation"); err != nil {
 		return originReservationResponse{}, err
 	}
 	if wire.Format != originReservationFormat {
