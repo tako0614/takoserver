@@ -18,10 +18,8 @@ import {
   workflowResourceLiveSql,
 } from "../workflow/workflow-resource-lifecycle.ts";
 import {
-  type AcceptedAuthoritySummary,
   assertAcceptedAuthorityRecord,
   encodeAcceptedAuthority,
-  parseAcceptedAuthority,
   unfencedAcceptedAuthority,
 } from "./accepted-authority.ts";
 import {
@@ -30,6 +28,15 @@ import {
   type TakoformApplySelection,
 } from "./apply-selection.ts";
 import type { TakoformAuthorityFence } from "./authority-fence.ts";
+import {
+  createDeferredOperationReadback,
+  DEFERRED_OPERATION_TABLE,
+  type DeferredOperationPhase,
+  type DeferredOperationRecord,
+  decodeDeferredOperation,
+  decodeSelectedDeferredOperation,
+  LEGACY_DEFERRED_OPERATION_TABLE,
+} from "./deferred-operation-readback.ts";
 import {
   decodeResourceDependencySet,
   isResourceDependencyClaimKey,
@@ -75,6 +82,11 @@ import {
   type TakoformV1Alpha3FormRef,
 } from "./types.ts";
 
+export type {
+  DeferredOperationPhase,
+  DeferredOperationRecord,
+} from "./deferred-operation-readback.ts";
+
 const PROVIDER_APPLY_COMPENSATION_TARGET = Object.freeze({
   schema: "takoserver.provider-apply-compensation@v1",
   disposition: "compensated",
@@ -82,9 +94,7 @@ const PROVIDER_APPLY_COMPENSATION_TARGET = Object.freeze({
 
 const OPERATION_PROTOCOL_GENERATION = 1;
 const PROVIDER_MUTATION_SAGA_TABLE = "tf_provider_mutation_sagas_selection_v1";
-const DEFERRED_OPERATION_TABLE = "tf_deferred_operations_selection_v1";
 const LEGACY_PROVIDER_MUTATION_SAGA_TABLE = "tf_provider_mutation_sagas";
-const LEGACY_DEFERRED_OPERATION_TABLE = "tf_deferred_operations";
 
 /** Internal classification used to retain a new command behind legacy evidence. */
 export const LEGACY_OPERATION_GENERATION_CONFLICT = "LEGACY_OPERATION_GENERATION_CONFLICT";
@@ -170,52 +180,6 @@ export interface ResourceDeletionTombstone {
   readonly evidenceStatus?: "absent" | "present" | "indeterminate";
   readonly createdAt: string;
   readonly updatedAt: string;
-}
-
-export type DeferredOperationPhase =
-  | "pending"
-  | "committing"
-  | "succeeded"
-  | "failed"
-  | "cancelled";
-
-/**
- * A resumable Host mutation. Only portable desired-state bytes and the closed
- * lifecycle headers are retained; authentication, cookies, probe headers, and
- * resolved service credentials never cross this storage boundary.
- */
-export interface DeferredOperationRecord {
-  readonly id: string;
-  readonly tenantId: string;
-  readonly principalId: string;
-  readonly operation: "apply" | "import" | "delete";
-  readonly phase: DeferredOperationPhase;
-  readonly requestPath: string;
-  readonly requestQuery: string;
-  readonly requestHeaders: Readonly<Record<string, string>>;
-  readonly requestBody?: string;
-  readonly fingerprint: string;
-  readonly replayKey: string;
-  readonly target: {
-    readonly space: string;
-    readonly apiVersion: string;
-    readonly kind: string;
-    readonly name: string;
-    readonly formRef: TakoformV1Alpha3FormRef;
-  };
-  /** Closed authority accepted with a future deferred apply; absent only on legacy rows. */
-  readonly acceptedAuthority?: AcceptedAuthoritySummary;
-  readonly acceptedUid?: string;
-  readonly acceptedGeneration?: string;
-  readonly acceptedRevision?: string;
-  readonly resourceUid: string;
-  readonly workerEndpointOriginReservationId?: string;
-  readonly pollsRemaining: number;
-  readonly leaseToken?: string;
-  readonly leaseUntil?: number;
-  readonly terminalJson?: string;
-  readonly committedUid?: string;
-  readonly createdAt: string;
 }
 
 export interface ResourceMutationCommit {
@@ -863,32 +827,8 @@ export function createTakoformStore(
   const inventory = createTakoformInventoryStore(sql, text);
   const executionEvidenceStore = createResourceExecutionEvidenceStore(sql);
   const deletionReadback = createResourceDeletionReadback(sql);
+  const deferredOperations = createDeferredOperationReadback(sql, now);
   const { resourceListing } = inventory;
-
-  const readDeferredBy = async (
-    lookup: { replayKey: string } | { tenantId: string; principalId: string; id: string },
-  ): Promise<DeferredOperationRecord | null> => {
-    const [predicate, parameters] =
-      "replayKey" in lookup
-        ? (["replay_key = ?", [lookup.replayKey]] as const)
-        : ([
-            "tenant_id = ? AND principal_id = ? AND id = ?",
-            [lookup.tenantId, lookup.principalId, lookup.id],
-          ] as const);
-    const current = await sql.query(
-      `SELECT * FROM ${DEFERRED_OPERATION_TABLE}
-       WHERE ${predicate} AND (phase IN ('pending', 'committing') OR expires_at > ?) LIMIT 2`,
-      [...parameters, now()],
-    );
-    if (current.length > 1) throw new Error("deferred_operation_ambiguous");
-    if (current[0]) return deferredOperation(current[0]);
-    const legacy = await sql.query(
-      `SELECT * FROM ${LEGACY_DEFERRED_OPERATION_TABLE} WHERE ${predicate} LIMIT 2`,
-      parameters,
-    );
-    if (legacy.length > 1) throw new Error("legacy_deferred_operation_ambiguous");
-    return legacy[0] ? deferredOperation(legacy[0]) : null;
-  };
 
   const hasLegacyOperationConflict = async (
     identity: OperationGenerationIdentity,
@@ -3245,12 +3185,9 @@ export function createTakoformStore(
           ...(authority?.params ?? []),
         ],
       );
-      const rows = await sql.query(
-        `SELECT * FROM ${DEFERRED_OPERATION_TABLE} WHERE replay_key = ? LIMIT 2`,
-        [storedRecord.replayKey],
-      );
-      if (rows.length > 1) throw new Error("deferred_operation_ambiguous");
-      if (rows[0]) return deferredOperation(rows[0]);
+      const rows = await deferredOperations.queryDeferredOperationAfterInsert(storedRecord);
+      const selected = decodeSelectedDeferredOperation(rows);
+      if (selected) return selected;
       if (await hasLegacyOperationConflict(identity)) throw legacyOperationConflictError();
       if (authority && inserted.changes === 0) {
         throw new TakoformHostError("form_unavailable", 503);
@@ -3258,25 +3195,11 @@ export function createTakoformStore(
       throw new SqlError("constraint", "deferred operation identity collision");
     },
 
-    async readDeferredOperation(tenantId, principalId, id) {
-      return await readDeferredBy({ tenantId, principalId, id });
-    },
+    readDeferredOperation: deferredOperations.readDeferredOperation,
 
-    async deferredOperationExists(id) {
-      const rows = await sql.query(
-        `SELECT 1 AS found FROM ${DEFERRED_OPERATION_TABLE}
-         WHERE id = ? AND (phase IN ('pending', 'committing') OR expires_at > ?)
-         UNION ALL
-         SELECT 1 AS found FROM ${LEGACY_DEFERRED_OPERATION_TABLE} WHERE id = ?
-         LIMIT 2`,
-        [id, now(), id],
-      );
-      return rows.length > 0;
-    },
+    deferredOperationExists: deferredOperations.deferredOperationExists,
 
-    async readDeferredOperationByReplay(replayKey) {
-      return await readDeferredBy({ replayKey });
-    },
+    readDeferredOperationByReplay: deferredOperations.readDeferredOperationByReplay,
 
     async retireDeferredOperation(id, replayKey) {
       const removed = await sql.run(
@@ -3384,7 +3307,7 @@ export function createTakoformStore(
          LIMIT ?`,
         [timestamp, timestamp, limit],
       );
-      return rows.map(deferredOperation);
+      return rows.map(decodeDeferredOperation);
     },
 
     async cancelDeferredOperation(input) {
@@ -6059,82 +5982,6 @@ function deploymentMutationSql(
   const exhaustive: never = mutation;
   void exhaustive;
   throw new TypeError("unknown resource deployment mutation kind");
-}
-
-function deferredOperation(row: Row): DeferredOperationRecord {
-  const headers = JSON.parse(text(row.request_headers_json)) as unknown;
-  const formRef = JSON.parse(text(row.target_form_ref_json)) as unknown;
-  if (
-    typeof headers !== "object" ||
-    headers === null ||
-    Array.isArray(headers) ||
-    typeof formRef !== "object" ||
-    formRef === null ||
-    Array.isArray(formRef)
-  ) {
-    throw new TypeError("invalid stored deferred operation");
-  }
-  const phase = text(row.phase);
-  if (!isDeferredPhase(phase)) throw new TypeError("invalid stored deferred operation phase");
-  const operation = text(row.operation);
-  if (operation !== "apply" && operation !== "import" && operation !== "delete") {
-    throw new TypeError("invalid stored deferred operation kind");
-  }
-  const acceptedAuthority =
-    typeof row.accepted_authority_json === "string"
-      ? parseAcceptedAuthority(row.accepted_authority_json)
-      : undefined;
-  const acceptedUid = typeof row.accepted_uid === "string" ? row.accepted_uid : undefined;
-  if (acceptedAuthority) {
-    assertAcceptedAuthorityRecord({
-      summary: acceptedAuthority,
-      operation,
-      formRef: formRef as unknown as TakoformV1Alpha3FormRef,
-      ...(acceptedUid !== undefined ? { acceptedUid } : {}),
-    });
-  }
-  return {
-    id: text(row.id),
-    tenantId: text(row.tenant_id),
-    principalId: text(row.principal_id),
-    operation,
-    phase,
-    requestPath: text(row.request_path),
-    requestQuery: text(row.request_query),
-    requestHeaders: headers as Readonly<Record<string, string>>,
-    ...(typeof row.request_body_json === "string" ? { requestBody: row.request_body_json } : {}),
-    fingerprint: text(row.fingerprint),
-    replayKey: text(row.replay_key),
-    target: {
-      space: text(row.target_space),
-      apiVersion: text(row.target_api_version),
-      kind: text(row.target_kind),
-      name: text(row.target_name),
-      formRef: formRef as unknown as TakoformV1Alpha3FormRef,
-    },
-    ...(acceptedAuthority ? { acceptedAuthority } : {}),
-    ...(acceptedUid !== undefined ? { acceptedUid } : {}),
-    ...(typeof row.accepted_generation === "string"
-      ? { acceptedGeneration: row.accepted_generation }
-      : {}),
-    ...(typeof row.accepted_revision === "string"
-      ? { acceptedRevision: row.accepted_revision }
-      : {}),
-    resourceUid: text(row.resource_uid),
-    ...(typeof row.worker_endpoint_origin_reservation_id === "string"
-      ? { workerEndpointOriginReservationId: row.worker_endpoint_origin_reservation_id }
-      : {}),
-    pollsRemaining: Number(row.polls_remaining),
-    ...(typeof row.lease_token === "string" ? { leaseToken: row.lease_token } : {}),
-    ...(typeof row.lease_until === "number" ? { leaseUntil: row.lease_until } : {}),
-    ...(typeof row.terminal_json === "string" ? { terminalJson: row.terminal_json } : {}),
-    ...(typeof row.committed_uid === "string" ? { committedUid: row.committed_uid } : {}),
-    createdAt: text(row.created_at),
-  };
-}
-
-function isDeferredPhase(value: string): value is DeferredOperationPhase {
-  return ["pending", "committing", "succeeded", "failed", "cancelled"].includes(value);
 }
 
 function terminalPhase(phase: DeferredOperationPhase): boolean {
