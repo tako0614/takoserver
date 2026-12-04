@@ -72,7 +72,6 @@ func Run(options Options) error {
 
 	controller := newController(options.WorkerdBinary)
 	writer := newReplyWriter(options.Out, controller.signal)
-	controller.setJournalSender(writer.sendJournal)
 	writer.start()
 
 	inputEvents := make(chan inputEvent, 1)
@@ -150,7 +149,7 @@ func Run(options Options) error {
 					err = writer.send(reply{ID: request.ID, Kind: "registered"})
 				}
 			case "start":
-				err = controller.start(request.Identity, request.ConfigPath)
+				err = controller.start(request.Identity, request.ConfigPath, writer.sendJournal)
 				// A start is acknowledged only from startResults, after the
 				// child has been created and the STOP/EOF race is resolved.
 				if err == nil {
@@ -707,7 +706,6 @@ type controller struct {
 	terminalError Code
 	identity      string
 	journalToken  string
-	journalSender func(int64) error
 	journal       *journalStream
 	deadlineAt    int64
 	until         int64
@@ -732,12 +730,6 @@ func newController(binary string) *controller {
 		failures:     make(chan Code, 1),
 		startResults: make(chan error, 1),
 	}
-}
-
-func (controller *controller) setJournalSender(sendJournal func(int64) error) {
-	controller.mu.Lock()
-	controller.journalSender = sendJournal
-	controller.mu.Unlock()
 }
 
 func (controller *controller) signal(code Code) {
@@ -815,7 +807,7 @@ func (controller *controller) register(identity, journalToken string, deadlineAt
 	return nil
 }
 
-func (controller *controller) start(identity, configPath string) error {
+func (controller *controller) start(identity, configPath string, sendJournal func(int64) error) error {
 	if !filepath.IsAbs(configPath) {
 		return guardError(CodeInvalidConfigPath, errors.New("config path must be absolute"))
 	}
@@ -860,7 +852,7 @@ func (controller *controller) start(identity, configPath string) error {
 	controller.spawn = attempt
 	controller.gatewayGroup = gatewayGroup
 	controller.mu.Unlock()
-	go controller.spawnChild(configPath, attempt, gatewayGroup)
+	go controller.spawnChild(configPath, attempt, gatewayGroup, sendJournal)
 
 	go func() {
 		controller.startResults <- <-attempt.result
@@ -1056,6 +1048,7 @@ func (controller *controller) spawnChild(
 	configPath string,
 	attempt *spawnAttempt,
 	gateways *serviceGatewayGroup,
+	sendJournal func(int64) error,
 ) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -1086,7 +1079,6 @@ func (controller *controller) spawnChild(
 	command.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	controller.mu.Lock()
 	journalToken := controller.journalToken
-	journalSender := controller.journalSender
 	controller.mu.Unlock()
 	stdin, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
 	if err != nil {
@@ -1152,7 +1144,7 @@ func (controller *controller) spawnChild(
 	}
 	controller.mu.Unlock()
 	if stream != nil {
-		go stream.run(controller.signal, journalSender)
+		go stream.run(controller.signal, sendJournal)
 	}
 	if stopped {
 		killErr := killAndWait(command.Process)
