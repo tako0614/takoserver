@@ -60,6 +60,16 @@ export class SelfhostWorkflowHostError extends Error {
   }
 }
 
+/** A factory failure leaves a tombstone with its original unsealed journal. */
+type StopPhase =
+  | "open"
+  | "reaping"
+  | "draining"
+  | "sealing"
+  | "disposing"
+  | "stopped"
+  | "factory_failed";
+
 interface Registration {
   readonly identity: WorkflowRunIdentity;
   readonly input: JsonObject | undefined;
@@ -72,11 +82,7 @@ interface Registration {
   retainUntil: number;
   running: boolean;
   startRequested: boolean;
-  stopping: boolean;
-  stopped: boolean;
-  reaped: boolean;
-  drained: boolean;
-  journalSealed: boolean;
+  stopPhase: StopPhase;
   transportFailure?: WorkflowTransportJournalError;
   prepared?: Promise<PreparedWorkerdWorkflow>;
   preparedValue?: PreparedWorkerdWorkflow;
@@ -144,15 +150,23 @@ export function createWorkerdWorkflowExecutionHost(options: {
   }
 
   function requireLive(entry: Registration): void {
-    if (entry.stopping || closed || now() >= entry.liveUntil) {
+    if (entry.stopPhase !== "open" || closed || now() >= entry.liveUntil) {
       throw new SelfhostWorkflowHostError("stopped");
     }
   }
 
+  function stopComplete(phase: StopPhase): boolean {
+    return phase === "stopped" || phase === "factory_failed";
+  }
+
+  function journalSealed(phase: StopPhase): boolean {
+    return phase === "disposing" || phase === "stopped";
+  }
+
   function stop(entry: Registration): Promise<void> {
-    entry.stopping = true;
+    if (entry.stopPhase === "open") entry.stopPhase = "reaping";
     entry.abort.abort();
-    if (entry.stopped) return Promise.resolve();
+    if (stopComplete(entry.stopPhase)) return Promise.resolve();
     if (entry.stopAttempt) return entry.stopAttempt;
     const attempt = (async () => {
       let guard: WorkerdExecutionGuard;
@@ -161,13 +175,12 @@ export function createWorkerdWorkflowExecutionHost(options: {
       } catch {
         // The factory owns partial construction on failure. No handle was
         // returned and this registry could not have sent START.
-        entry.reaped = true;
-        entry.stopped = true;
+        entry.stopPhase = "factory_failed";
         return;
       }
       // Do not wait for preparation, START or application completion to stop
       // the CPU. Guard STOP can preempt an unresolved START acknowledgement.
-      if (!entry.reaped) {
+      if (entry.stopPhase === "reaping") {
         try {
           await guard.stop();
         } catch (error) {
@@ -177,22 +190,22 @@ export function createWorkerdWorkflowExecutionHost(options: {
           // After START, guard exit is explicitly NOT child/message proof.
           await guard.exited;
         }
-        entry.reaped = true;
+        entry.stopPhase = "draining";
       }
       const prepared = await entry.prepared?.catch(() => undefined);
-      if (!entry.drained) {
+      if (entry.stopPhase === "draining") {
         if (prepared) await prepared.drainAfterStop();
-        entry.drained = true;
+        entry.stopPhase = "sealing";
       }
-      if (!entry.journalSealed) {
+      if (entry.stopPhase === "sealing") {
         entry.journal.seal();
-        entry.journalSealed = true;
+        entry.stopPhase = "disposing";
       }
       if (entry.transportFailure) throw entry.transportFailure;
       if (prepared) {
         await prepared.dispose();
       }
-      entry.stopped = true;
+      entry.stopPhase = "stopped";
     })();
     entry.stopAttempt = attempt;
     void attempt.catch(() => {
@@ -219,7 +232,8 @@ export function createWorkerdWorkflowExecutionHost(options: {
       for (const [oldKey, entry] of registrations) {
         // Only proved-stopped entries can be forgotten. An expired local
         // timer is not reap/message proof. Keep tombstones through all renewals.
-        if (entry.stopped && entry.retainUntil <= timestamp) registrations.delete(oldKey);
+        if (stopComplete(entry.stopPhase) && entry.retainUntil <= timestamp)
+          registrations.delete(oldKey);
       }
       if (registrations.has(key)) throw new SelfhostWorkflowHostError("already_registered");
       if (registrations.size >= maximumRegistrations) {
@@ -241,7 +255,7 @@ export function createWorkerdWorkflowExecutionHost(options: {
       });
       const recordPayload = (sequence: number, payload: string): void => {
         if (entry.transportFailure) throw entry.transportFailure;
-        if (entry.journalSealed) {
+        if (journalSealed(entry.stopPhase)) {
           journal.recordPayload(sequence, payload);
           return;
         }
@@ -254,7 +268,7 @@ export function createWorkerdWorkflowExecutionHost(options: {
       };
       const onJournalMarker = (sequence: number): void => {
         if (entry.transportFailure) throw entry.transportFailure;
-        if (entry.journalSealed) {
+        if (journalSealed(entry.stopPhase)) {
           journal.recordMarker(sequence);
           return;
         }
@@ -283,11 +297,7 @@ export function createWorkerdWorkflowExecutionHost(options: {
         retainUntil: hardDeadline,
         running: false,
         startRequested: false,
-        stopping: false,
-        stopped: false,
-        reaped: false,
-        drained: false,
-        journalSealed: false,
+        stopPhase: "open",
       };
       registrations.set(key, entry);
       try {
@@ -340,7 +350,8 @@ export function createWorkerdWorkflowExecutionHost(options: {
             entry.retainUntil = Math.max(entry.retainUntil, until);
             await guard.extendDeadline(until);
             // A late ACK cannot clear a concurrent stop latch.
-            if (entry.stopping || closed) throw new SelfhostWorkflowHostError("stopped");
+            if (entry.stopPhase !== "open" || closed)
+              throw new SelfhostWorkflowHostError("stopped");
             entry.liveUntil = Math.max(entry.liveUntil, until);
           },
         };
