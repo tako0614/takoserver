@@ -1,6 +1,6 @@
 import { type Catalog, createCatalog, type Offering, type PricePlan } from "./catalog.ts";
 import type { TakoformV1Alpha3FormRef } from "./form-ref.ts";
-import type { TakoformBindingRef, TakoformInterfaceRef } from "./interface-ref.ts";
+import { sameInterface, type TakoformBindingRef } from "./interface-ref.ts";
 import type { ProviderPackDescriptor } from "./provider-pack.ts";
 
 export type { PricePlan } from "./catalog.ts";
@@ -210,15 +210,6 @@ function sameForm(left: TakoformV1Alpha3FormRef, right: TakoformV1Alpha3FormRef)
     left.apiVersion === right.apiVersion &&
     left.kind === right.kind &&
     left.definitionVersion === right.definitionVersion &&
-    left.schemaDigest === right.schemaDigest
-  );
-}
-
-function sameInterface(left: TakoformInterfaceRef, right: TakoformInterfaceRef): boolean {
-  return (
-    left.apiVersion === right.apiVersion &&
-    left.name === right.name &&
-    left.version === right.version &&
     left.schemaDigest === right.schemaDigest
   );
 }

@@ -12,3 +12,12 @@ export interface TakoformBindingRef {
   readonly version: string;
   readonly schemaDigest: `sha256:${string}`;
 }
+
+export function sameInterface(left: TakoformInterfaceRef, right: TakoformInterfaceRef): boolean {
+  return (
+    left.apiVersion === right.apiVersion &&
+    left.name === right.name &&
+    left.version === right.version &&
+    left.schemaDigest === right.schemaDigest
+  );
+}

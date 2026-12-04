@@ -1,3 +1,4 @@
+import { sameInterface } from "../interface-ref.ts";
 import { canonicalDigest, canonicalJson } from "../json.ts";
 import type { JsonObject, JsonValue } from "../ports.ts";
 import { type BindingRegistry, bindingKey } from "./bindings.ts";
@@ -975,15 +976,6 @@ function interfaceReference(value: unknown): TakoformInterfaceRef {
     throw new TypeError("invalid relation InterfaceRef");
   }
   return value as unknown as TakoformInterfaceRef;
-}
-
-function sameInterface(left: TakoformInterfaceRef, right: TakoformInterfaceRef): boolean {
-  return (
-    left.apiVersion === right.apiVersion &&
-    left.name === right.name &&
-    left.version === right.version &&
-    left.schemaDigest === right.schemaDigest
-  );
 }
 
 function sameForm(left: TakoformV1Alpha3FormRef, right: TakoformV1Alpha3FormRef): boolean {
