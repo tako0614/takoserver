@@ -660,40 +660,28 @@ func (writer *replyWriter) stop() {
 
 const childReapTimeout = 250 * time.Millisecond
 
+type childReapResult struct {
+	err             error
+	fromCommandWait bool
+}
+
 type spawnAttempt struct {
-	result  chan error
-	done    chan struct{}
-	mu      sync.Mutex
-	killErr error
-	waitErr error
+	result chan error
+	done   chan struct{}
+	// spawnChild publishes this result before closing done.
+	reap childReapResult
 }
 
 func newSpawnAttempt() *spawnAttempt {
 	return &spawnAttempt{result: make(chan error, 1), done: make(chan struct{})}
 }
 
-func (attempt *spawnAttempt) setKillError(err error) {
-	attempt.mu.Lock()
-	attempt.killErr = err
-	attempt.mu.Unlock()
-}
-
-func (attempt *spawnAttempt) killErrorValue() error {
-	attempt.mu.Lock()
-	defer attempt.mu.Unlock()
-	return attempt.killErr
-}
-
-func (attempt *spawnAttempt) setWaitError(err error) {
-	attempt.mu.Lock()
-	attempt.waitErr = err
-	attempt.mu.Unlock()
-}
-
-func (attempt *spawnAttempt) waitErrorValue() error {
-	attempt.mu.Lock()
-	defer attempt.mu.Unlock()
-	return attempt.waitErr
+// reapFailure requires a receive from done so the spawn result is published.
+func (attempt *spawnAttempt) reapFailure() error {
+	if attempt.reap.fromCommandWait && !waitErrorRequiresStopFailure(attempt.reap.err) {
+		return nil
+	}
+	return attempt.reap.err
 }
 
 type controller struct {
@@ -1144,7 +1132,7 @@ func (controller *controller) spawnChild(
 	}
 	if stopped {
 		killErr := killAndWait(command.Process)
-		attempt.setKillError(killErr)
+		attempt.reap = childReapResult{err: killErr}
 		if killErr != nil {
 			attempt.result <- guardError(CodeStopFailed, killErr)
 		} else {
@@ -1162,7 +1150,7 @@ func (controller *controller) spawnChild(
 	}
 	wasTerminal := controller.terminal
 	controller.mu.Unlock()
-	attempt.setWaitError(waitErr)
+	attempt.reap = childReapResult{err: waitErr, fromCommandWait: true}
 	close(attempt.done)
 	if wasTerminal {
 		return
@@ -1235,13 +1223,8 @@ func (controller *controller) stopAndReap(defaultCode Code) error {
 		}
 		select {
 		case <-attempt.done:
-			if attemptErr := attempt.killErrorValue(); killErr == nil && attemptErr != nil {
-				killErr = attemptErr
-			}
 			if killErr == nil {
-				if waitErr := attempt.waitErrorValue(); waitErrorRequiresStopFailure(waitErr) {
-					killErr = waitErr
-				}
+				killErr = attempt.reapFailure()
 			}
 		default:
 		}
