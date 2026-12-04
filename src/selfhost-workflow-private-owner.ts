@@ -12,6 +12,10 @@ import { forwardTakoformCandidates } from "./takoform/forward-candidates.ts";
 import { createTakoformStore } from "./takoform/store.ts";
 import { type HostedWorkerdRuntime, readWorkerdSelectedActiveVersion } from "./workerd-runtime.ts";
 import {
+  createWorkflowDueScheduler,
+  type WorkflowDuePollResult,
+} from "./workflow/workflow-due-scheduler.ts";
+import {
   createWorkflowRuntime,
   type WorkflowRunIdentity,
   type WorkflowRunOutcome,
@@ -29,10 +33,6 @@ import {
   workflowResourceLiveSql,
 } from "./workflow/workflow-resource-lifecycle.ts";
 import { WorkflowRuntimeError } from "./workflow-driver.ts";
-import {
-  createWorkflowDueScheduler,
-  type WorkflowDuePollResult,
-} from "./workflow-due-scheduler.ts";
 import {
   createWorkflowResourceGraphReader,
   type WorkflowResourceGraph,
