@@ -2034,6 +2034,16 @@ function persistedExportReceipt(value: Record<string, unknown>): TransferExportR
   return { transferRef: persistedReference(value.transferRef, 1, 8_192) };
 }
 
+function persistedRetainedTransfer<Receipt>(
+  value: unknown,
+  receipt: (value: Record<string, unknown>) => Receipt,
+): Receipt | MigrationTransferExecution<Receipt> | undefined {
+  if (value === undefined) return undefined;
+  return typeof value === "object" && value !== null && "phase" in value
+    ? persistedTransferExecution(value, receipt)
+    : receipt(persistedObject(value));
+}
+
 function migrationExecutionProgress(value: unknown): MigrationExecutionProgress {
   if (typeof value !== "string") invalidPersistedMigration();
   const parsed = parsedObject(value);
@@ -2089,15 +2099,7 @@ function migrationExecutionProgress(value: unknown): MigrationExecutionProgress 
   }
   const cancelTargetReceipt =
     cancellation === undefined ? undefined : persistedCancellationExecution(cancellation);
-  let exportReceipt: MigrationExecutionProgress["export"];
-  if (exported !== undefined) {
-    const receipt = persistedObject(exported);
-    if ("phase" in receipt) {
-      exportReceipt = persistedTransferExecution(receipt, persistedExportReceipt);
-    } else {
-      exportReceipt = persistedExportReceipt(receipt);
-    }
-  }
+  const exportReceipt = persistedRetainedTransfer(exported, persistedExportReceipt);
   if (
     (imported !== undefined && imported !== true) ||
     (imported === true && importOperation !== undefined)
@@ -2115,12 +2117,7 @@ function migrationExecutionProgress(value: unknown): MigrationExecutionProgress 
               : { receiptRef: persistedReference(value.receiptRef, 1, 8_192) }),
           };
         });
-  const verificationReceipt =
-    verification === undefined
-      ? undefined
-      : typeof verification === "object" && verification !== null && "phase" in verification
-        ? persistedTransferExecution(verification, persistedVerificationObject)
-        : persistedVerificationObject(persistedObject(verification));
+  const verificationReceipt = persistedRetainedTransfer(verification, persistedVerificationObject);
   return {
     ...(provisionReceipt ? { provision: provisionReceipt } : {}),
     ...(cancelTargetReceipt ? { cancelTarget: cancelTargetReceipt } : {}),
