@@ -1,5 +1,6 @@
 import type { OrganizationSubscription, TopUpCheckoutStart, TopUpReceipt } from "./api.ts";
 import { type Async, signal } from "./reactive.ts";
+import { matchesStripeCheckoutSessionId, safeCheckoutUrl } from "./stripe-checkout.ts";
 import type {
   ConclusiveTopUpReceipt,
   TopUpIntentIdentity,
@@ -281,7 +282,7 @@ export function createTopUpCheckoutController(options: TopUpCheckoutControllerOp
       current.set({ status: "cancelled" });
       return true;
     }
-    if (!isStripeSessionId(returned)) return true;
+    if (!matchesStripeCheckoutSessionId(returned)) return true;
     if (inFlight) return false;
     let stored: TopUpIntentRecord | null;
     try {
@@ -380,19 +381,6 @@ export function topUpLane(loaded: Async<OrganizationSubscription>): "hosted" | "
 
 function isAmountMinor(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
-}
-
-function safeCheckoutUrl(value: string): string | null {
-  try {
-    const parsed = new URL(value);
-    return parsed.origin === "https://checkout.stripe.com" ? parsed.href : null;
-  } catch {
-    return null;
-  }
-}
-
-function isStripeSessionId(value: string): boolean {
-  return /^cs_[A-Za-z0-9_]{1,240}$/u.test(value);
 }
 
 function errorCode(error: unknown): string | null {

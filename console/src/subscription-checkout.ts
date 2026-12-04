@@ -1,5 +1,6 @@
 import type { OrganizationSubscription, SubscriptionCheckoutStart } from "./api.ts";
 import { signal } from "./reactive.ts";
+import { matchesStripeCheckoutSessionId, safeCheckoutUrl } from "./stripe-checkout.ts";
 import type { SubscriptionIntentIdentity, SubscriptionIntentScope } from "./subscription-intent.ts";
 
 export interface SubscriptionCheckoutScope extends SubscriptionIntentScope {
@@ -192,7 +193,7 @@ export function createSubscriptionCheckoutController(
       }
       return;
     }
-    if (!scope || inFlight || !isStripeSessionId(returned)) return;
+    if (!scope || inFlight || !matchesStripeCheckoutSessionId(returned)) return;
     let stored: { readonly planKey: string; readonly reference: string } | null;
     try {
       stored = options.intents.peekScope(scope);
@@ -285,7 +286,7 @@ export function createSubscriptionCheckoutController(
           exactExpiredIntent.organizationId !== scope.organizationId ||
           exactExpiredIntent.ownerPrincipalId !== scope.ownerPrincipalId ||
           exactExpiredIntent.planKey !== planKey ||
-          !isStripeSessionId(exactExpiredCheckoutId) ||
+          !matchesStripeCheckoutSessionId(exactExpiredCheckoutId) ||
           stored?.reference !== exactExpiredReference ||
           stored.planKey !== planKey
         ) {
@@ -395,7 +396,7 @@ export function createSubscriptionCheckoutController(
         intent.ownerPrincipalId !== scope.ownerPrincipalId ||
         intent.planKey !== planKey ||
         !checkoutId ||
-        !isStripeSessionId(checkoutId)
+        !matchesStripeCheckoutSessionId(checkoutId)
       )
         return;
       inFlight = true;
@@ -425,19 +426,6 @@ function isExpectedTerminal(result: OrganizationSubscription, subscriptionRef: s
     subscription.subscriptionRef === subscriptionRef &&
     (subscription.status === "canceled" || subscription.status === "incomplete_expired")
   );
-}
-
-function safeCheckoutUrl(value: string): string | null {
-  try {
-    const parsed = new URL(value);
-    return parsed.origin === "https://checkout.stripe.com" ? parsed.href : null;
-  } catch {
-    return null;
-  }
-}
-
-function isStripeSessionId(value: string): boolean {
-  return /^cs_[A-Za-z0-9_]{1,240}$/u.test(value);
 }
 
 function isIntentConflict(error: unknown): boolean {

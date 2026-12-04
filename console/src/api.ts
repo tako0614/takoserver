@@ -12,6 +12,7 @@ import type { PricePlan } from "../../src/catalog.ts";
 import type { HostedPricing } from "../../src/hosted-pricing.ts";
 import type { TakoformBindingRef, TakoformInterfaceRef } from "../../src/interface-ref.ts";
 import type { V2Operation, V2Resource } from "../../src/takoform-v2/types.ts";
+import { isCheckoutUrl, matchesStripeCheckoutSessionId } from "./stripe-checkout.ts";
 
 /** A way in, as the server advertises it. */
 export interface IdentityProvider {
@@ -1971,7 +1972,7 @@ function isPlanKey(value: unknown): value is string {
 }
 
 function isStripeSessionId(value: unknown): value is string {
-  return typeof value === "string" && /^cs_[A-Za-z0-9_]{1,240}$/u.test(value);
+  return typeof value === "string" && matchesStripeCheckoutSessionId(value);
 }
 
 function isSubscriptionIntentId(value: unknown): value is string {
@@ -1983,16 +1984,6 @@ function isSubscriptionIntentId(value: unknown): value is string {
 
 function isSubscriptionRef(value: unknown): value is string {
   return typeof value === "string" && /^sra_[0-9a-f]{64}$/u.test(value);
-}
-
-function isCheckoutUrl(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  try {
-    const url = new URL(value);
-    return url.origin === "https://checkout.stripe.com";
-  } catch {
-    return false;
-  }
 }
 
 function isCanonicalIsoTimestamp(value: unknown): value is string {
