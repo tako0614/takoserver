@@ -222,7 +222,8 @@ func (r *workerRuntimeInputsResource) Create(ctx context.Context, request framew
 		response.Diagnostics.AddError("Takoserver origin reservation validation failed", err.Error())
 		return
 	}
-	if !runtimePreparationReservationUsable(reservation) || reservation.ReservationID != envelope.OriginReservationID || reservation.Space != plan.Space.ValueString() || reservation.WorkerName != plan.WorkerName.ValueString() || reservation.EndpointName != plan.EndpointName.ValueString() || envelope.CanonicalPublicOrigin != reservation.CanonicalPublicOrigin || reservation.WorkerResourceUID != plan.WorkerResourceUID.ValueString() {
+	binding := plan.reservationBinding(envelope.OriginReservationID, envelope.CanonicalPublicOrigin)
+	if !binding.matches(reservation) {
 		response.Diagnostics.AddError("Takoserver origin reservation does not match the runtime input target", "The closed reservation projection, credential envelope, and realized Worker identity must agree before any binding value is sent.")
 		return
 	}
@@ -330,7 +331,8 @@ func (r *workerRuntimeInputsResource) Read(ctx context.Context, request framewor
 		response.Diagnostics.AddError("Takoserver origin reservation read failed", err.Error())
 		return
 	}
-	if !runtimePreparationReservationUsable(reservation) || reservation.ReservationID != state.OriginReservationID.ValueString() || reservation.Space != state.Space.ValueString() || reservation.WorkerName != state.WorkerName.ValueString() || reservation.EndpointName != state.EndpointName.ValueString() || reservation.CanonicalPublicOrigin != state.CanonicalPublicOrigin.ValueString() || reservation.WorkerResourceUID != state.WorkerResourceUID.ValueString() {
+	binding := state.reservationBinding(state.OriginReservationID.ValueString(), state.CanonicalPublicOrigin.ValueString())
+	if !binding.matches(reservation) {
 		response.Diagnostics.AddError("Takoserver origin reservation state drift", "The closed origin reservation projection no longer matches the OpenTofu runtime input identity.")
 		return
 	}
@@ -491,8 +493,35 @@ func sameBindingNames(ctx context.Context, prior types.Set, planned []string) bo
 	return equalStringSlices(previous, planned)
 }
 
-func runtimePreparationReservationUsable(reservation client.WorkerEndpointOriginReservation) bool {
-	return (reservation.Status == "bound" || reservation.Status == "activated") && reservation.WorkerResourceUID != ""
+type runtimeInputReservationBinding struct {
+	reservationID         string
+	space                 string
+	workerName            string
+	endpointName          string
+	canonicalPublicOrigin string
+	workerResourceUID     string
+}
+
+func (model workerRuntimeInputsModel) reservationBinding(reservationID, canonicalPublicOrigin string) runtimeInputReservationBinding {
+	return runtimeInputReservationBinding{
+		reservationID:         reservationID,
+		space:                 model.Space.ValueString(),
+		workerName:            model.WorkerName.ValueString(),
+		endpointName:          model.EndpointName.ValueString(),
+		canonicalPublicOrigin: canonicalPublicOrigin,
+		workerResourceUID:     model.WorkerResourceUID.ValueString(),
+	}
+}
+
+func (binding runtimeInputReservationBinding) matches(reservation client.WorkerEndpointOriginReservation) bool {
+	return (reservation.Status == "bound" || reservation.Status == "activated") &&
+		reservation.WorkerResourceUID != "" &&
+		reservation.ReservationID == binding.reservationID &&
+		reservation.Space == binding.space &&
+		reservation.WorkerName == binding.workerName &&
+		reservation.EndpointName == binding.endpointName &&
+		reservation.CanonicalPublicOrigin == binding.canonicalPublicOrigin &&
+		reservation.WorkerResourceUID == binding.workerResourceUID
 }
 
 func equalStringSlices(left, right []string) bool {
