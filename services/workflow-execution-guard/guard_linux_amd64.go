@@ -1072,6 +1072,11 @@ func (controller *controller) spawnChild(
 		close(attempt.done)
 		return
 	}
+	failChildStart := func(err error) {
+		attempt.result <- guardError(CodeChildStartFailed, err)
+		controller.markTerminal(CodeChildStartFailed)
+		close(attempt.done)
+	}
 
 	command := exec.Command(controller.binary, "serve", configPath)
 	command.Env = []string{}
@@ -1082,17 +1087,13 @@ func (controller *controller) spawnChild(
 	controller.mu.Unlock()
 	stdin, err := os.OpenFile(os.DevNull, os.O_RDONLY, 0)
 	if err != nil {
-		attempt.result <- guardError(CodeChildStartFailed, err)
-		controller.markTerminal(CodeChildStartFailed)
-		close(attempt.done)
+		failChildStart(err)
 		return
 	}
 	defer stdin.Close()
 	stdout, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
-		attempt.result <- guardError(CodeChildStartFailed, err)
-		controller.markTerminal(CodeChildStartFailed)
-		close(attempt.done)
+		failChildStart(err)
 		return
 	}
 	defer stdout.Close()
@@ -1103,9 +1104,7 @@ func (controller *controller) spawnChild(
 		stderrWriter, err = os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	}
 	if err != nil {
-		attempt.result <- guardError(CodeChildStartFailed, err)
-		controller.markTerminal(CodeChildStartFailed)
-		close(attempt.done)
+		failChildStart(err)
 		return
 	}
 	if journalToken == "" {
@@ -1118,10 +1117,7 @@ func (controller *controller) spawnChild(
 			_ = stderrReader.Close()
 			_ = stderrWriter.Close()
 		}
-		wrapped := guardError(CodeChildStartFailed, err)
-		attempt.result <- wrapped
-		controller.markTerminal(CodeChildStartFailed)
-		close(attempt.done)
+		failChildStart(err)
 		return
 	}
 
