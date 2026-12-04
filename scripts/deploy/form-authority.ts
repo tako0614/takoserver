@@ -20,6 +20,7 @@ import { publicFormCapabilityManifest } from "../../src/public-worker-implementa
 import { parseStrictJson } from "../../src/strict-json.ts";
 import { deriveFormAuthorityIdentity } from "../../src/takoform/host-admission-endpoint.ts";
 import { CloudflareState } from "./cloudflare-state.ts";
+import type { FormAuthoritySurface } from "./contract.ts";
 import {
   DeployError,
   type DeployPhase,
@@ -111,13 +112,8 @@ export const FORM_AUTHORITY_DESCRIPTOR_BINDINGS: DescriptorBindingMap = {
   FORM_AUTHORITY: { field: "service", pointer: "/formAuthority/integrationWorkerName" },
 };
 
-export type FormAuthoritySurface =
-  | "takoserver-form-authority-worker"
-  | "takoserver-existing-space-operator-worker"
-  | "takoserver-integration-form-authority-worker"
-  | "takoserver-integration-form-authority-operator-worker";
-
 export { publicFormCapabilityManifest } from "../../src/public-worker-implementation.ts";
+export type { FormAuthoritySurface } from "./contract.ts";
 
 export interface FormAuthorityDeployInvocation {
   readonly surface: FormAuthoritySurface;
