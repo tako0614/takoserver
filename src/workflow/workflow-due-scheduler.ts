@@ -1,11 +1,8 @@
-import type { Clock, Row, Sql } from "./ports.ts";
-import {
-  type WorkflowRunOutcome,
-  type WorkflowRuntime,
-  WorkflowRuntimeError,
-} from "./workflow/workflow-execution.ts";
-import type { WorkflowScope } from "./workflow/workflow-instances.ts";
-import { v2WorkflowLiveSql } from "./workflow/workflow-v2-resource-authority.ts";
+import type { Clock, Row, Sql } from "../ports.ts";
+import { WorkflowRuntimeError } from "../workflow-driver.ts";
+import type { WorkflowRunOutcome, WorkflowRuntime } from "./workflow-execution.ts";
+import type { WorkflowScope } from "./workflow-instances.ts";
+import { v2WorkflowLiveSql } from "./workflow-v2-resource-authority.ts";
 
 /**
  * Private, one-shot SQL caller. It does not claim rows, select an executable

@@ -4,7 +4,7 @@ import type { SelfhostV2WorkflowBootPort } from "./selfhost/boot-ports.ts";
 import { createSelfhostV2WorkflowComposition } from "./selfhost-v2-workflow-composition.ts";
 import { createV2WorkflowBindingAuthority } from "./takoform-v2/workflow-binding-authority.ts";
 import { createV2WorkflowForwardBoot } from "./takoform-v2/workflow-binding-boot.ts";
-import { createWorkflowDueScheduler } from "./workflow-due-scheduler.ts";
+import { createWorkflowDueScheduler } from "./workflow/workflow-due-scheduler.ts";
 
 type WorkflowRunOnce = ReturnType<SelfhostV2WorkflowBootPort["prepare"]>["runWorkflowOnce"];
 

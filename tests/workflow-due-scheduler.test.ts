@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { Sql } from "../src/ports.ts";
 import { createSqliteSql } from "../src/sql-sqlite.ts";
+import { createWorkflowDueScheduler } from "../src/workflow/workflow-due-scheduler.ts";
 import {
   createWorkflowRuntime,
   type WorkflowExecutionHost,
@@ -10,7 +11,6 @@ import {
 } from "../src/workflow/workflow-execution.ts";
 import { createWorkflowInstances, type WorkflowScope } from "../src/workflow/workflow-instances.ts";
 import { DURABLE_WORKFLOW_FORM_URL } from "../src/workflow/workflow-v2-resource-authority.ts";
-import { createWorkflowDueScheduler } from "../src/workflow-due-scheduler.ts";
 import { migrateSqliteDatabase } from "./helpers/migrated-database.ts";
 
 const START = Date.UTC(2026, 0, 1);
