@@ -67,6 +67,18 @@ function watchResourceModalScope(
   });
 }
 
+function prepareCurrentResourceIntent(
+  modal: ResourceModal,
+  organizationId: string,
+  replayWindowSeconds: number,
+  readIntent: () => Pick<ResourceIntent, "body" | "key">,
+): ResourceIntent | null {
+  if (!modal.isCurrent()) return null;
+  const prepare = prepareResourceIntent;
+  const { body, key } = readIntent();
+  return prepare(organizationId, body, replayWindowSeconds, key);
+}
+
 function recoveryDetails(
   key: string,
   method: string,
@@ -702,13 +714,17 @@ export function createResource(organizationId: string, preset?: CreatePreset): v
             }
             if (!modal.isCurrent()) return;
             const replayWindowSeconds = await api.replayWindowSeconds();
-            if (!modal.isCurrent()) return;
-            intent = prepareResourceIntent(
+            const prepared = prepareCurrentResourceIntent(
+              modal,
               organizationId,
-              { action: "create", form: selectedForm, name: selectedName, spec: parsed },
               replayWindowSeconds,
-              key,
+              () => ({
+                body: { action: "create", form: selectedForm, name: selectedName, spec: parsed },
+                key,
+              }),
             );
+            if (!prepared) return;
+            intent = prepared;
             details.replaceChildren(
               recoveryDetails(
                 key,
@@ -836,18 +852,22 @@ export function updateResource(
           showDetails();
           try {
             const replayWindowSeconds = await api.replayWindowSeconds();
-            if (!modal.isCurrent()) return;
-            intent = prepareResourceIntent(
+            const prepared = prepareCurrentResourceIntent(
+              modal,
               organizationId,
-              {
-                action: "update",
-                uid: resource.uid,
-                generation: resource.generation,
-                spec: parsed,
-              },
               replayWindowSeconds,
-              key,
+              () => ({
+                body: {
+                  action: "update",
+                  uid: resource.uid,
+                  generation: resource.generation,
+                  spec: parsed,
+                },
+                key,
+              }),
             );
+            if (!prepared) return;
+            intent = prepared;
             details.replaceChildren(
               recoveryDetails(
                 key,
@@ -1079,13 +1099,17 @@ export function deleteResource(organizationId: string, target: ResourceSummary):
         if (!intent) {
           try {
             const replayWindowSeconds = await api.replayWindowSeconds();
-            if (!modal.isCurrent()) return;
-            intent = prepareResourceIntent(
+            const prepared = prepareCurrentResourceIntent(
+              modal,
               organizationId,
-              { action: "delete", uid: target.uid, generation: target.generation },
               replayWindowSeconds,
-              key,
+              () => ({
+                body: { action: "delete", uid: target.uid, generation: target.generation },
+                key,
+              }),
             );
+            if (!prepared) return;
+            intent = prepared;
           } catch (error) {
             if (!modal.isCurrent()) return;
             toast(explain(error as Error), "bad");
