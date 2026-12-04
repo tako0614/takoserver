@@ -134,15 +134,18 @@ import {
 
 const STATE_NAME = "runtime-owner.json";
 const LOCK_NAME = "runtime-owner.lock";
-const LEGACY_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@1";
-const PREVIOUS_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@2";
-const RETIRED_COPIES_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@3";
-const CLEANUP_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@4";
-const ROUTE_RECEIPT_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@5";
-const PROCESS_PIN_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@6";
-const EVENTLESS_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@7";
-const EVENT_TOKEN_STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@8";
 const STATE_SCHEMA = "takoserver.v2-worker-runtime-owner@9";
+const OWNER_STATE_SCHEMAS: readonly string[] = [
+  "takoserver.v2-worker-runtime-owner@1",
+  "takoserver.v2-worker-runtime-owner@2",
+  "takoserver.v2-worker-runtime-owner@3",
+  "takoserver.v2-worker-runtime-owner@4",
+  "takoserver.v2-worker-runtime-owner@5",
+  "takoserver.v2-worker-runtime-owner@6",
+  "takoserver.v2-worker-runtime-owner@7",
+  "takoserver.v2-worker-runtime-owner@8",
+  STATE_SCHEMA,
+];
 const LOCK_SCHEMA = "takoserver.v2-worker-runtime-owner-lock@2";
 const OPERATION_MARKER = "takoserver-v2-operation:";
 const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -1947,36 +1950,34 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
     const value: unknown = JSON.parse(text);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     const state = value as Record<string, unknown>;
-    const legacyStaticState = state.schema === LEGACY_STATE_SCHEMA;
-    const previousState = state.schema === PREVIOUS_STATE_SCHEMA;
-    const retiredCopiesState = state.schema === RETIRED_COPIES_STATE_SCHEMA;
-    const cleanupState = state.schema === CLEANUP_STATE_SCHEMA;
-    const routeReceiptState = state.schema === ROUTE_RECEIPT_STATE_SCHEMA;
-    const processPinState = state.schema === PROCESS_PIN_STATE_SCHEMA;
-    const eventlessState = state.schema === EVENTLESS_STATE_SCHEMA;
-    const currentState = state.schema === STATE_SCHEMA || state.schema === EVENT_TOKEN_STATE_SCHEMA;
-    const suspendState = state.schema === STATE_SCHEMA;
+    const schema = state.schema;
+    if (typeof schema !== "string") throw new Error();
+    const version = OWNER_STATE_SCHEMAS.indexOf(schema) + 1;
+    if (version === 0) throw new Error();
+
+    // Owner records accumulate fields by format. Use the same boundaries for
+    // validation, normalization, and reconstruction of the original bytes.
+    const hasDeferredRetirement = version >= 2;
+    const hasReleasedCopies = version >= 3;
+    const hasCleanupIntent = version >= 4;
+    const hasEndpointAbsence = version >= 5;
+    const hasProcessPin = version >= 6;
+    const hasRefreshPending = version >= 7;
+    const hasEventToken = version >= 8;
+    const hasSuspension = version >= 9;
     if (
-      (!legacyStaticState &&
-        !previousState &&
-        !retiredCopiesState &&
-        !cleanupState &&
-        !routeReceiptState &&
-        !processPinState &&
-        !eventlessState &&
-        !currentState) ||
       state.workerResourceUid !== workerResourceUid ||
       !(state.activeOperationId === null || typeof state.activeOperationId === "string") ||
       !(state.admissionClosedBy === null || typeof state.admissionClosedBy === "string") ||
       typeof state.deletionPublicationConfirmed !== "boolean" ||
-      (routeReceiptState || processPinState || eventlessState || currentState
+      (hasEndpointAbsence
         ? !(
             state.endpointRouteAbsence === null ||
             validEndpointRouteAbsence(state.endpointRouteAbsence)
           )
         : state.endpointRouteAbsence !== undefined) ||
       !Array.isArray(state.incarnations) ||
-      (suspendState
+      (hasSuspension
         ? typeof state.suspended !== "boolean" || !Array.isArray(state.physicalAbsences)
         : state.suspended !== undefined || state.physicalAbsences !== undefined)
     ) {
@@ -1998,28 +1999,23 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
         ) ||
         !(item.retirementOperationId === null || typeof item.retirementOperationId === "string") ||
         !(item.retireAtMs === null || Number.isSafeInteger(item.retireAtMs)) ||
-        (legacyStaticState
-          ? item.deferRetirementUntilDeadline !== undefined
-          : typeof item.deferRetirementUntilDeadline !== "boolean") ||
-        (retiredCopiesState ||
-        cleanupState ||
-        routeReceiptState ||
-        processPinState ||
-        eventlessState ||
-        currentState
+        (hasDeferredRetirement
+          ? typeof item.deferRetirementUntilDeadline !== "boolean"
+          : item.deferRetirementUntilDeadline !== undefined) ||
+        (hasReleasedCopies
           ? typeof item.executionCopiesReleased !== "boolean"
           : item.executionCopiesReleased !== undefined) ||
-        (cleanupState || routeReceiptState || processPinState || eventlessState || currentState
+        (hasCleanupIntent
           ? typeof item.executionCopiesCleanupStarted !== "boolean"
           : item.executionCopiesCleanupStarted !== undefined) ||
-        (cleanupState || routeReceiptState || processPinState || eventlessState || currentState
+        (hasCleanupIntent
           ? !(
               item.executionCopiesCleanupManifestSha256 === null ||
               (typeof item.executionCopiesCleanupManifestSha256 === "string" &&
                 /^sha256:[0-9a-f]{64}$/u.test(item.executionCopiesCleanupManifestSha256))
             )
           : item.executionCopiesCleanupManifestSha256 !== undefined) ||
-        (processPinState || eventlessState || currentState
+        (hasProcessPin
           ? !(
               item.processIdentity === null || validLinuxProcessIdentityRecord(item.processIdentity)
             ) ||
@@ -2029,16 +2025,16 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
                 /^[0-9a-f]{64}$/u.test(item.configurationSha256))
             )
           : item.processIdentity !== undefined || item.configurationSha256 !== undefined) ||
-        (eventlessState || currentState
+        (hasRefreshPending
           ? typeof item.configurationRefreshPending !== "boolean"
           : item.configurationRefreshPending !== undefined) ||
-        (currentState
+        (hasEventToken
           ? !(
               item.eventToken === null ||
               (typeof item.eventToken === "string" && /^[0-9a-f]{64}$/u.test(item.eventToken))
             )
           : item.eventToken !== undefined) ||
-        ((eventlessState || currentState) &&
+        (hasRefreshPending &&
           item.configurationRefreshPending === true &&
           (item.status !== "active" ||
             item.processIdentity === null ||
@@ -2060,43 +2056,32 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
       ids.add(item.operationId);
       incarnations.push({
         ...item,
-        deferRetirementUntilDeadline: legacyStaticState
-          ? false
-          : (item.deferRetirementUntilDeadline as boolean),
-        executionCopiesReleased:
-          retiredCopiesState ||
-          cleanupState ||
-          routeReceiptState ||
-          processPinState ||
-          eventlessState ||
-          currentState
+        deferRetirementUntilDeadline: hasDeferredRetirement
+          ? (item.deferRetirementUntilDeadline as boolean)
+          : false,
+        executionCopiesReleased: hasReleasedCopies
+          ? (item.executionCopiesReleased as boolean)
+          : false,
+        executionCopiesCleanupStarted: hasCleanupIntent
+          ? (item.executionCopiesCleanupStarted as boolean)
+          : hasReleasedCopies
             ? (item.executionCopiesReleased as boolean)
             : false,
-        executionCopiesCleanupStarted:
-          cleanupState || routeReceiptState || processPinState || eventlessState || currentState
-            ? (item.executionCopiesCleanupStarted as boolean)
-            : retiredCopiesState
-              ? (item.executionCopiesReleased as boolean)
-              : false,
-        executionCopiesCleanupManifestSha256:
-          cleanupState || routeReceiptState || processPinState || eventlessState || currentState
-            ? (item.executionCopiesCleanupManifestSha256 as string | null)
-            : null,
-        processIdentity:
-          processPinState || eventlessState || currentState
-            ? (item.processIdentity as LinuxProcessIdentity | null)
-            : null,
-        configurationSha256:
-          processPinState || eventlessState || currentState
-            ? (item.configurationSha256 as string | null)
-            : null,
-        configurationRefreshPending:
-          eventlessState || currentState ? (item.configurationRefreshPending as boolean) : false,
-        eventToken: currentState ? (item.eventToken as string | null) : null,
+        executionCopiesCleanupManifestSha256: hasCleanupIntent
+          ? (item.executionCopiesCleanupManifestSha256 as string | null)
+          : null,
+        processIdentity: hasProcessPin
+          ? (item.processIdentity as LinuxProcessIdentity | null)
+          : null,
+        configurationSha256: hasProcessPin ? (item.configurationSha256 as string | null) : null,
+        configurationRefreshPending: hasRefreshPending
+          ? (item.configurationRefreshPending as boolean)
+          : false,
+        eventToken: hasEventToken ? (item.eventToken as string | null) : null,
       } as unknown as IncarnationRecord);
     }
     const physicalAbsences: PhysicalIncarnationAbsence[] = [];
-    if (suspendState) {
+    if (hasSuspension) {
       const seen = new Set<string>();
       for (const raw of state.physicalAbsences as unknown[]) {
         if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error();
@@ -2136,11 +2121,10 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
       activeOperationId: state.activeOperationId as string | null,
       admissionClosedBy: state.admissionClosedBy as string | null,
       deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-      endpointRouteAbsence:
-        routeReceiptState || processPinState || eventlessState || currentState
-          ? (state.endpointRouteAbsence as V2EndpointRouteAbsentReceipt | null)
-          : null,
-      suspended: suspendState ? (state.suspended as boolean) : false,
+      endpointRouteAbsence: hasEndpointAbsence
+        ? (state.endpointRouteAbsence as V2EndpointRouteAbsentReceipt | null)
+        : null,
+      suspended: hasSuspension ? (state.suspended as boolean) : false,
       physicalAbsences,
       incarnations,
     };
@@ -2154,13 +2138,7 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
             (item) =>
               item.status !== "retired" ||
               item.receipt === null ||
-              ((retiredCopiesState ||
-                cleanupState ||
-                routeReceiptState ||
-                processPinState ||
-                eventlessState ||
-                currentState) &&
-                !item.executionCopiesReleased),
+              (hasReleasedCopies && !item.executionCopiesReleased),
           ))) ||
       (result.endpointRouteAbsence !== null &&
         (result.activeOperationId !== null ||
@@ -2194,140 +2172,35 @@ function parseState(text: string | null, workerResourceUid: string): PersistedOw
     ) {
       throw new Error();
     }
-    const canonicalState = legacyStaticState
-      ? {
-          schema: LEGACY_STATE_SCHEMA,
-          workerResourceUid: state.workerResourceUid,
-          activeOperationId: state.activeOperationId,
-          admissionClosedBy: state.admissionClosedBy,
-          deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-          incarnations: incarnations.map(
-            ({
-              deferRetirementUntilDeadline: _defer,
-              executionCopiesReleased: _released,
-              executionCopiesCleanupStarted: _cleanupStarted,
-              executionCopiesCleanupManifestSha256: _cleanupManifestSha256,
-              processIdentity: _processIdentity,
-              configurationSha256: _configurationSha256,
-              configurationRefreshPending: _refreshPending,
-              eventToken: _eventToken,
-              ...item
-            }) => item,
-          ),
-        }
-      : previousState
-        ? {
-            schema: PREVIOUS_STATE_SCHEMA,
-            workerResourceUid: state.workerResourceUid,
-            activeOperationId: state.activeOperationId,
-            admissionClosedBy: state.admissionClosedBy,
-            deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-            incarnations: incarnations.map(
-              ({
-                executionCopiesReleased: _released,
-                executionCopiesCleanupStarted: _cleanupStarted,
-                executionCopiesCleanupManifestSha256: _cleanupManifestSha256,
-                processIdentity: _processIdentity,
-                configurationSha256: _configurationSha256,
-                configurationRefreshPending: _refreshPending,
-                eventToken: _eventToken,
-                ...item
-              }) => item,
-            ),
-          }
-        : retiredCopiesState
-          ? {
-              schema: RETIRED_COPIES_STATE_SCHEMA,
-              workerResourceUid: state.workerResourceUid,
-              activeOperationId: state.activeOperationId,
-              admissionClosedBy: state.admissionClosedBy,
-              deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-              incarnations: incarnations.map(
-                ({
-                  executionCopiesCleanupStarted: _cleanupStarted,
-                  executionCopiesCleanupManifestSha256: _cleanupManifestSha256,
-                  processIdentity: _processIdentity,
-                  configurationSha256: _configurationSha256,
-                  configurationRefreshPending: _refreshPending,
-                  eventToken: _eventToken,
-                  ...item
-                }) => item,
-              ),
-            }
-          : routeReceiptState
-            ? {
-                schema: ROUTE_RECEIPT_STATE_SCHEMA,
-                workerResourceUid: state.workerResourceUid,
-                activeOperationId: state.activeOperationId,
-                admissionClosedBy: state.admissionClosedBy,
-                deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-                endpointRouteAbsence: result.endpointRouteAbsence,
-                incarnations: incarnations.map(
-                  ({
-                    processIdentity: _processIdentity,
-                    configurationSha256: _configurationSha256,
-                    configurationRefreshPending: _refreshPending,
-                    eventToken: _eventToken,
-                    ...item
-                  }) => item,
-                ),
-              }
-            : processPinState
-              ? {
-                  schema: PROCESS_PIN_STATE_SCHEMA,
-                  workerResourceUid: state.workerResourceUid,
-                  activeOperationId: state.activeOperationId,
-                  admissionClosedBy: state.admissionClosedBy,
-                  deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-                  endpointRouteAbsence: result.endpointRouteAbsence,
-                  incarnations: incarnations.map(
-                    ({
-                      configurationRefreshPending: _refreshPending,
-                      eventToken: _eventToken,
-                      ...item
-                    }) => item,
-                  ),
+    const canonicalState = hasSuspension
+      ? result
+      : {
+          // This property order is part of the persisted format.
+          schema,
+          workerResourceUid: result.workerResourceUid,
+          activeOperationId: result.activeOperationId,
+          admissionClosedBy: result.admissionClosedBy,
+          deletionPublicationConfirmed: result.deletionPublicationConfirmed,
+          ...(hasEndpointAbsence ? { endpointRouteAbsence: result.endpointRouteAbsence } : {}),
+          incarnations: hasEventToken
+            ? incarnations
+            : incarnations.map((record) => {
+                const wire: Record<string, unknown> = { ...record };
+                if (!hasDeferredRetirement) delete wire.deferRetirementUntilDeadline;
+                if (!hasReleasedCopies) delete wire.executionCopiesReleased;
+                if (!hasCleanupIntent) {
+                  delete wire.executionCopiesCleanupStarted;
+                  delete wire.executionCopiesCleanupManifestSha256;
                 }
-              : cleanupState
-                ? {
-                    schema: CLEANUP_STATE_SCHEMA,
-                    workerResourceUid: state.workerResourceUid,
-                    activeOperationId: state.activeOperationId,
-                    admissionClosedBy: state.admissionClosedBy,
-                    deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-                    incarnations: incarnations.map(
-                      ({
-                        processIdentity: _processIdentity,
-                        configurationSha256: _configurationSha256,
-                        configurationRefreshPending: _refreshPending,
-                        eventToken: _eventToken,
-                        ...item
-                      }) => item,
-                    ),
-                  }
-                : eventlessState
-                  ? {
-                      schema: EVENTLESS_STATE_SCHEMA,
-                      workerResourceUid: state.workerResourceUid,
-                      activeOperationId: state.activeOperationId,
-                      admissionClosedBy: state.admissionClosedBy,
-                      deletionPublicationConfirmed: state.deletionPublicationConfirmed,
-                      endpointRouteAbsence: result.endpointRouteAbsence,
-                      incarnations: incarnations.map(
-                        ({ eventToken: _eventToken, ...item }) => item,
-                      ),
-                    }
-                  : state.schema === EVENT_TOKEN_STATE_SCHEMA
-                    ? {
-                        schema: EVENT_TOKEN_STATE_SCHEMA,
-                        workerResourceUid: result.workerResourceUid,
-                        activeOperationId: result.activeOperationId,
-                        admissionClosedBy: result.admissionClosedBy,
-                        deletionPublicationConfirmed: result.deletionPublicationConfirmed,
-                        endpointRouteAbsence: result.endpointRouteAbsence,
-                        incarnations: result.incarnations,
-                      }
-                    : result;
+                if (!hasProcessPin) {
+                  delete wire.processIdentity;
+                  delete wire.configurationSha256;
+                }
+                if (!hasRefreshPending) delete wire.configurationRefreshPending;
+                delete wire.eventToken;
+                return wire;
+              }),
+        };
     if (canonicalJson(canonicalState) !== text) throw new Error();
     return result;
   } catch {
