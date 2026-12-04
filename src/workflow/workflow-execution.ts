@@ -1,5 +1,5 @@
 import type { TakoformInterfaceRef } from "../interface-ref.ts";
-import type { Clock, JsonObject, Row, Sql, SqlParam } from "../ports.ts";
+import type { Clock, JsonObject, Row, Sql, SqlParam, SqlStatement } from "../ports.ts";
 import {
   addDuration,
   encodeDocument,
@@ -454,26 +454,24 @@ export function createWorkflowRuntime(options: WorkflowRuntimeOptions): Workflow
       "EXISTS (SELECT 1 FROM tf_workflow_instances WHERE " +
       "tenant_id = ? AND workflow_resource_uid = ? AND instance_id = ? AND execution_id = ? AND created_at = ? " +
       "AND status = ?)";
-    const results = await sql.batch([
-      {
-        sql:
-          "UPDATE tf_workflow_instances SET status = ?, output_json = NULL, error_json = ?, " +
-          "retention_until = ?, wake_at = NULL, pending_step_name = NULL, run_owner = NULL, " +
-          "run_lease_until = NULL, termination_requested = 0, updated_at = ?, revision = revision + 1 WHERE " +
-          parentWhere,
-        params: [
-          status,
-          errorJson,
-          addDuration(endedAt, RETENTION_MS, "terminal retention"),
-          endedAt,
-          ...parentParams,
-        ],
-      },
-      {
-        sql:
-          "DELETE FROM tf_workflow_steps WHERE execution_id = ? AND execution_created_at = ? AND " +
-          cleanupGuard,
-        params: [
+    const results = await sql.batch(
+      terminalJournalBatch(
+        {
+          sql:
+            "UPDATE tf_workflow_instances SET status = ?, output_json = NULL, error_json = ?, " +
+            "retention_until = ?, wake_at = NULL, pending_step_name = NULL, run_owner = NULL, " +
+            "run_lease_until = NULL, termination_requested = 0, updated_at = ?, revision = revision + 1 WHERE " +
+            parentWhere,
+          params: [
+            status,
+            errorJson,
+            addDuration(endedAt, RETENTION_MS, "terminal retention"),
+            endedAt,
+            ...parentParams,
+          ],
+        },
+        cleanupGuard,
+        [
           current.executionId,
           current.createdAt,
           ...instanceParams(current),
@@ -481,18 +479,15 @@ export function createWorkflowRuntime(options: WorkflowRuntimeOptions): Workflow
           current.createdAt,
           status,
         ],
-      },
-      {
-        sql: `DELETE FROM tf_workflow_events WHERE execution_id = ? AND ${cleanupGuard}`,
-        params: [
+        [
           current.executionId,
           ...instanceParams(current),
           current.executionId,
           current.createdAt,
           status,
         ],
-      },
-    ]);
+      ),
+    );
     if (results.length !== 3) throw new WorkflowRuntimeError("backend_unavailable");
     if (results[0]?.changes !== 1) return null;
     return { kind: "terminal", status };
@@ -656,31 +651,26 @@ export function createWorkflowRuntime(options: WorkflowRuntimeOptions): Workflow
       " AND status IN (" +
       TERMINAL +
       "))";
-    const results = await sql.batch([
-      {
-        sql:
-          "UPDATE tf_workflow_instances SET status = ?, output_json = ?, error_json = ?, retention_until = ?, wake_at = NULL, pending_step_name = NULL, updated_at = ?, revision = revision + 1 WHERE " +
-          terminalGuard,
-        params: [
-          status,
-          output,
-          reason === null ? null : encodeDocument({ reason }),
-          addDuration(endedAt, RETENTION_MS, "terminal retention"),
-          endedAt,
-          ...terminalParams,
-        ],
-      },
-      {
-        sql:
-          "DELETE FROM tf_workflow_steps WHERE execution_id = ? AND execution_created_at = ? AND " +
-          cleanupGuard,
-        params: [identity.executionId, identity.createdAt, ...claimParams(identity)],
-      },
-      {
-        sql: `DELETE FROM tf_workflow_events WHERE execution_id = ? AND ${cleanupGuard}`,
-        params: [identity.executionId, ...claimParams(identity)],
-      },
-    ]);
+    const results = await sql.batch(
+      terminalJournalBatch(
+        {
+          sql:
+            "UPDATE tf_workflow_instances SET status = ?, output_json = ?, error_json = ?, retention_until = ?, wake_at = NULL, pending_step_name = NULL, updated_at = ?, revision = revision + 1 WHERE " +
+            terminalGuard,
+          params: [
+            status,
+            output,
+            reason === null ? null : encodeDocument({ reason }),
+            addDuration(endedAt, RETENTION_MS, "terminal retention"),
+            endedAt,
+            ...terminalParams,
+          ],
+        },
+        cleanupGuard,
+        [identity.executionId, identity.createdAt, ...claimParams(identity)],
+        [identity.executionId, ...claimParams(identity)],
+      ),
+    );
     if (results[0]?.changes !== 1) return { kind: "stale" };
     if (status === "errored") return { kind: "terminal", status: "errored" };
     return output === null
@@ -1332,6 +1322,27 @@ interface StepRow {
   readonly errorJson: string | null;
   readonly wakeAt: number | null;
   readonly timeoutAt: number | null;
+}
+
+function terminalJournalBatch(
+  parent: SqlStatement,
+  cleanupGuard: string,
+  stepParams: readonly SqlParam[],
+  eventParams: readonly SqlParam[],
+): readonly SqlStatement[] {
+  return [
+    parent,
+    {
+      sql:
+        "DELETE FROM tf_workflow_steps WHERE execution_id = ? AND execution_created_at = ? AND " +
+        cleanupGuard,
+      params: stepParams,
+    },
+    {
+      sql: `DELETE FROM tf_workflow_events WHERE execution_id = ? AND ${cleanupGuard}`,
+      params: eventParams,
+    },
+  ];
 }
 
 function instanceParams(
