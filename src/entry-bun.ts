@@ -946,158 +946,178 @@ const v2QueueCustody =
   v2PrivatePlaneBoot?.queue || v2PrivatePlaneBoot?.queueProducer
     ? createQueueCustody({ sql })
     : undefined;
-let workers: ReturnType<typeof createSelfhostV2WorkerComposition> | undefined;
-let queueCapability:
-  | NonNullable<ReturnType<typeof createSelfhostV2WorkerComposition>["queueCapability"]>
-  | undefined;
-let ownersRestored = false;
-let v2QueueComposition: ReturnType<typeof createSelfhostV2QueueComposition> | undefined;
-let v2RuntimeBoot: ReturnType<typeof createSelfhostV2RuntimeBoot> | undefined;
-let restoredV2WorkerUids: readonly string[];
-const clearV2BootKeys = () => {
-  for (const plane of [
-    v2PrivatePlaneBoot?.sqlite,
-    v2PrivatePlaneBoot?.kv,
-    v2PrivatePlaneBoot?.objectBucket,
-    v2PrivatePlaneBoot?.queue,
-    v2PrivatePlaneBoot?.queueProducer,
-  ]) {
-    plane?.signingKey.fill(0);
-  }
+type V2BootWorkers = ReturnType<typeof createSelfhostV2WorkerComposition>;
+let restoredV2Boot: {
+  readonly workers: V2BootWorkers;
+  readonly queue: ReturnType<typeof createSelfhostV2QueueComposition> | undefined;
+  readonly runtime: ReturnType<typeof createSelfhostV2RuntimeBoot> | undefined;
+  readonly workerUids: readonly string[];
 };
-try {
-  if (v2RuntimeSelection) {
-    if (!takoformV2Config.workerBundle) {
-      throw new Error("v2 Actor/Workflow boot requires the configured held WorkerBundle backend");
+{
+  let ownerState:
+    | { readonly phase: "pending-restore"; readonly workers: V2BootWorkers }
+    | {
+        readonly phase: "restored";
+        readonly workers: V2BootWorkers;
+        readonly queueCapability: V2BootWorkers["queueCapability"];
+      }
+    | undefined;
+  let v2QueueComposition: ReturnType<typeof createSelfhostV2QueueComposition> | undefined;
+  let v2RuntimeBoot: ReturnType<typeof createSelfhostV2RuntimeBoot> | undefined;
+  const clearV2BootKeys = () => {
+    for (const plane of [
+      v2PrivatePlaneBoot?.sqlite,
+      v2PrivatePlaneBoot?.kv,
+      v2PrivatePlaneBoot?.objectBucket,
+      v2PrivatePlaneBoot?.queue,
+      v2PrivatePlaneBoot?.queueProducer,
+    ]) {
+      plane?.signingKey.fill(0);
     }
-    v2RuntimeBoot = createSelfhostV2RuntimeBoot({
-      selection: v2RuntimeSelection,
+  };
+  try {
+    if (v2RuntimeSelection) {
+      if (!takoformV2Config.workerBundle) {
+        throw new Error("v2 Actor/Workflow boot requires the configured held WorkerBundle backend");
+      }
+      v2RuntimeBoot = createSelfhostV2RuntimeBoot({
+        selection: v2RuntimeSelection,
+        sql,
+        clock,
+        targetKey: v2WorkerTargetKey,
+        dataRoot,
+        workerdBinary,
+        ...(process.env.TAKOSERVER_WORKFLOW_EXECUTION_GUARD_BINARY
+          ? { guardBinary: process.env.TAKOSERVER_WORKFLOW_EXECUTION_GUARD_BINARY }
+          : {}),
+        ownerForWorkerUid: async (uid) => {
+          const workers = ownerState?.workers;
+          return workers ? await workers.actorOwnerForRecovery(uid) : null;
+        },
+        ...(dataPlanes ? { dataPlaneAddress: dataPlanes.address } : {}),
+        ...(v2PrivatePlaneBoot?.sqlite
+          ? {
+              v2SqliteBindingAddress: `127.0.0.1:${v2PrivatePlaneBoot.sqlite.privatePort}`,
+            }
+          : {}),
+      });
+    }
+    if (v2PrivatePlaneBoot?.queue && v2QueueCustody) {
+      const requireQueueCapability = (): NonNullable<V2BootWorkers["queueCapability"]> => {
+        if (ownerState?.phase !== "restored" || !ownerState.queueCapability) {
+          throw new Error("v2 Queue owner capability is not restored");
+        }
+        return ownerState.queueCapability;
+      };
+      v2QueueComposition = createSelfhostV2QueueComposition({
+        sql,
+        custody: v2QueueCustody,
+        capability: {
+          observeQueueServingCapability: (input) =>
+            requireQueueCapability().observeQueueServingCapability(input),
+          observeCurrentServing: (input) => requireQueueCapability().observeCurrentServing(input),
+        },
+        settlementKey: v2PrivatePlaneBoot.queue.signingKey,
+        privatePort: v2PrivatePlaneBoot.queue.privatePort,
+        onCancelFailure: (cause) =>
+          process.stderr.write(
+            `self-host Queue reservation could not be refunded before send and will expire: ${describeBackgroundFailure(cause)}\n`,
+          ),
+        onClaimFailure: (cause) =>
+          process.stderr.write(
+            `self-host Queue batch selection failed: ${describeBackgroundFailure(cause)}\n`,
+          ),
+        ownerForWorkerUid: async (uid) => {
+          if (ownerState?.phase !== "restored") {
+            throw new Error("v2 Queue owner is not restored");
+          }
+          return await ownerState.workers.ownerForWorkerUid(uid);
+        },
+      });
+    }
+    const workers = createSelfhostV2WorkerComposition({
       sql,
+      objects,
       clock,
+      config: {
+        workerBundle: takoformV2Config.workerBundle,
+        staticAssetBundle: takoformV2Config.staticAssetBundle,
+        sqliteMigrationSet: takoformV2Config.sqliteMigrationSet,
+      },
+      rootDirectory: join(durableRoot, "v2-worker-owners"),
+      // Not below `v2-worker-owners`: boot refuses a namespace SQL cannot explain.
+      moduleInspectionRoot: join(durableRoot, "selfhost", "module-inspection"),
       targetKey: v2WorkerTargetKey,
-      dataRoot,
       workerdBinary,
-      ...(process.env.TAKOSERVER_WORKFLOW_EXECUTION_GUARD_BINARY
-        ? { guardBinary: process.env.TAKOSERVER_WORKFLOW_EXECUTION_GUARD_BINARY }
-        : {}),
-      ownerForWorkerUid: async (uid) => (workers ? await workers.actorOwnerForRecovery(uid) : null),
-      ...(dataPlanes ? { dataPlaneAddress: dataPlanes.address } : {}),
-      ...(v2PrivatePlaneBoot?.sqlite
+      ...(v2RuntimeBoot?.v2Actor ? { v2Actor: v2RuntimeBoot.v2Actor } : {}),
+      ...(v2RuntimeBoot?.v2Workflow ? { v2Workflow: v2RuntimeBoot.v2Workflow } : {}),
+      ...(v2ConfiguredInputSealer ? { configuredInputSealer: v2ConfiguredInputSealer } : {}),
+      ...(v2SqliteStore && v2PrivatePlaneBoot?.sqlite
         ? {
-            v2SqliteBindingAddress: `127.0.0.1:${v2PrivatePlaneBoot.sqlite.privatePort}`,
+            sqliteBinding: {
+              store: v2SqliteStore,
+              signingKey: v2PrivatePlaneBoot.sqlite.signingKey,
+              stagingRoot: v2PrivatePlaneBoot.sqlite.stagingRoot,
+              privatePort: v2PrivatePlaneBoot.sqlite.privatePort,
+            },
+          }
+        : {}),
+      ...(v2KvStore && v2PrivatePlaneBoot?.kv
+        ? {
+            v2KvBinding: {
+              store: v2KvStore,
+              signingKey: v2PrivatePlaneBoot.kv.signingKey,
+              privatePort: v2PrivatePlaneBoot.kv.privatePort,
+            },
+          }
+        : {}),
+      ...(v2ObjectBucketStore && v2PrivatePlaneBoot?.objectBucket
+        ? {
+            v2ObjectBucketBinding: {
+              store: v2ObjectBucketStore,
+              signingKey: v2PrivatePlaneBoot.objectBucket.signingKey,
+              privatePort: v2PrivatePlaneBoot.objectBucket.privatePort,
+            },
+          }
+        : {}),
+      ...(v2QueueComposition ? { queueSettlement: v2QueueComposition.settlementBinding } : {}),
+      ...(v2PrivatePlaneBoot?.queueProducer && v2QueueCustody
+        ? {
+            v2QueueProducerBinding: {
+              custody: v2QueueCustody,
+              signingKey: v2PrivatePlaneBoot.queueProducer.signingKey,
+              privatePort: v2PrivatePlaneBoot.queueProducer.privatePort,
+            },
           }
         : {}),
     });
+    ownerState = { phase: "pending-restore", workers };
+    let queueCapability: V2BootWorkers["queueCapability"];
+    if (v2QueueComposition) {
+      if (!workers.queueCapability) throw new Error("v2 Queue native capability is unavailable");
+      queueCapability = workers.queueCapability;
+    }
+    // Both private broker and Queue authority have already copied the supplied
+    // bytes into their exact boot snapshot; do not retain a spare entry copy.
+    clearV2BootKeys();
+    const workerUids = await workers.restoreOwners();
+    ownerState = { phase: "restored", workers, queueCapability };
+    restoredV2Boot = { workers, queue: v2QueueComposition, runtime: v2RuntimeBoot, workerUids };
+  } catch (error) {
+    clearV2BootKeys();
+    await ownerState?.workers.closeScheduledHost();
+    await ownerState?.workers.closeWorkflowHost();
+    await v2RuntimeBoot?.closeActor();
+    await v2QueueComposition?.close();
+    throw error;
   }
-  if (v2PrivatePlaneBoot?.queue && v2QueueCustody) {
-    const requireQueueCapability = (): NonNullable<
-      ReturnType<typeof createSelfhostV2WorkerComposition>["queueCapability"]
-    > => {
-      if (!ownersRestored || !queueCapability) {
-        throw new Error("v2 Queue owner capability is not restored");
-      }
-      return queueCapability;
-    };
-    v2QueueComposition = createSelfhostV2QueueComposition({
-      sql,
-      custody: v2QueueCustody,
-      capability: {
-        observeQueueServingCapability: (input) =>
-          requireQueueCapability().observeQueueServingCapability(input),
-        observeCurrentServing: (input) => requireQueueCapability().observeCurrentServing(input),
-      },
-      settlementKey: v2PrivatePlaneBoot.queue.signingKey,
-      privatePort: v2PrivatePlaneBoot.queue.privatePort,
-      onCancelFailure: (cause) =>
-        process.stderr.write(
-          `self-host Queue reservation could not be refunded before send and will expire: ${describeBackgroundFailure(cause)}\n`,
-        ),
-      onClaimFailure: (cause) =>
-        process.stderr.write(
-          `self-host Queue batch selection failed: ${describeBackgroundFailure(cause)}\n`,
-        ),
-      ownerForWorkerUid: async (uid) => {
-        if (!ownersRestored || !workers) {
-          throw new Error("v2 Queue owner is not restored");
-        }
-        return await workers.ownerForWorkerUid(uid);
-      },
-    });
-  }
-  workers = createSelfhostV2WorkerComposition({
-    sql,
-    objects,
-    clock,
-    config: {
-      workerBundle: takoformV2Config.workerBundle,
-      staticAssetBundle: takoformV2Config.staticAssetBundle,
-      sqliteMigrationSet: takoformV2Config.sqliteMigrationSet,
-    },
-    rootDirectory: join(durableRoot, "v2-worker-owners"),
-    // Not below `v2-worker-owners`: boot refuses a namespace SQL cannot explain.
-    moduleInspectionRoot: join(durableRoot, "selfhost", "module-inspection"),
-    targetKey: v2WorkerTargetKey,
-    workerdBinary,
-    ...(v2RuntimeBoot?.v2Actor ? { v2Actor: v2RuntimeBoot.v2Actor } : {}),
-    ...(v2RuntimeBoot?.v2Workflow ? { v2Workflow: v2RuntimeBoot.v2Workflow } : {}),
-    ...(v2ConfiguredInputSealer ? { configuredInputSealer: v2ConfiguredInputSealer } : {}),
-    ...(v2SqliteStore && v2PrivatePlaneBoot?.sqlite
-      ? {
-          sqliteBinding: {
-            store: v2SqliteStore,
-            signingKey: v2PrivatePlaneBoot.sqlite.signingKey,
-            stagingRoot: v2PrivatePlaneBoot.sqlite.stagingRoot,
-            privatePort: v2PrivatePlaneBoot.sqlite.privatePort,
-          },
-        }
-      : {}),
-    ...(v2KvStore && v2PrivatePlaneBoot?.kv
-      ? {
-          v2KvBinding: {
-            store: v2KvStore,
-            signingKey: v2PrivatePlaneBoot.kv.signingKey,
-            privatePort: v2PrivatePlaneBoot.kv.privatePort,
-          },
-        }
-      : {}),
-    ...(v2ObjectBucketStore && v2PrivatePlaneBoot?.objectBucket
-      ? {
-          v2ObjectBucketBinding: {
-            store: v2ObjectBucketStore,
-            signingKey: v2PrivatePlaneBoot.objectBucket.signingKey,
-            privatePort: v2PrivatePlaneBoot.objectBucket.privatePort,
-          },
-        }
-      : {}),
-    ...(v2QueueComposition ? { queueSettlement: v2QueueComposition.settlementBinding } : {}),
-    ...(v2PrivatePlaneBoot?.queueProducer && v2QueueCustody
-      ? {
-          v2QueueProducerBinding: {
-            custody: v2QueueCustody,
-            signingKey: v2PrivatePlaneBoot.queueProducer.signingKey,
-            privatePort: v2PrivatePlaneBoot.queueProducer.privatePort,
-          },
-        }
-      : {}),
-  });
-  if (v2QueueComposition) {
-    if (!workers.queueCapability) throw new Error("v2 Queue native capability is unavailable");
-    queueCapability = workers.queueCapability;
-  }
-  // Both private broker and Queue authority have already copied the supplied
-  // bytes into their exact boot snapshot; do not retain a spare entry copy.
-  clearV2BootKeys();
-  restoredV2WorkerUids = await workers.restoreOwners();
-  ownersRestored = true;
-} catch (error) {
-  clearV2BootKeys();
-  await workers?.closeScheduledHost();
-  await workers?.closeWorkflowHost();
-  await v2RuntimeBoot?.closeActor();
-  await v2QueueComposition?.close();
-  throw error;
 }
-const v2WorkerComposition = workers;
+const {
+  workers: v2WorkerComposition,
+  queue: v2QueueComposition,
+  runtime: v2RuntimeBoot,
+  workerUids: restoredV2WorkerUids,
+} = restoredV2Boot;
 if (v2QueueComposition) {
   // No delivery pass has run in this process yet, so an unsent reservation
   // was left by an earlier one. Refusing it is the pre-send cancel, safe even
@@ -1386,7 +1406,6 @@ if (v2WorkerEndpointHttpsSelection) {
       privateKey: workerdTls.privateKey,
       publicationState: v2WorkerComposition.endpointPublicationState,
       ownerForWorkerUid: async (uid) => {
-        if (!ownersRestored) throw new Error("v2 Worker owners are not restored");
         return await v2WorkerComposition.ownerForWorkerUid(uid);
       },
     });
@@ -1418,8 +1437,7 @@ const completeV2WorkerForms =
   v2PrivatePlaneBoot.objectBucket !== undefined &&
   v2PrivatePlaneBoot.queue !== undefined &&
   v2PrivatePlaneBoot.queueProducer !== undefined &&
-  v2WorkerComposition.queueCapability !== undefined &&
-  ownersRestored;
+  v2WorkerComposition.queueCapability !== undefined;
 const ownedResourceCloseActions = {
   workerdShutdown: () => workerd.shutdown(),
   v2WorkerSuspend: async () => {
