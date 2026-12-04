@@ -2134,6 +2134,15 @@ export const DEPLOY_CONTRACT = {
 type DeployContractSurface = (typeof DEPLOY_CONTRACT.surfaces)[number];
 type DeployContractSurfaceName = DeployContractSurface["surface"];
 
+/** Form authority surfaces shared by the publication and code-gate owners. */
+export type FormAuthoritySurface = Extract<
+  DeployContractSurfaceName,
+  | "takoserver-form-authority-worker"
+  | "takoserver-existing-space-operator-worker"
+  | "takoserver-integration-form-authority-worker"
+  | "takoserver-integration-form-authority-operator-worker"
+>;
+
 function declaredSurface<Name extends DeployContractSurfaceName>(
   name: Name,
 ): Extract<DeployContractSurface, { readonly surface: Name }> {

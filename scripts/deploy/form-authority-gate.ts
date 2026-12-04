@@ -1,5 +1,5 @@
+import type { FormAuthoritySurface } from "./contract.ts";
 import { preflightError } from "./errors.ts";
-import type { FormAuthoritySurface } from "./form-authority.ts";
 import type { DeployProcess } from "./process.ts";
 
 type FormCodeSurface = FormAuthoritySurface | "takoserver-form-authority-identity-probe";
