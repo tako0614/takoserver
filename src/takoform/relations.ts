@@ -4,6 +4,7 @@ import type { JsonObject, JsonValue } from "../ports.ts";
 import { type BindingRegistry, bindingKey } from "./bindings.ts";
 import type {
   InstalledTakoformForm,
+  ResourceAddress,
   TakoformBindingRef,
   TakoformCondition,
   TakoformInterfaceRef,
@@ -14,15 +15,6 @@ import { crossResourcePrecondition, TakoformHostError } from "./types.ts";
 
 type RelationFormLookup = Pick<ReadonlyMap<string, InstalledTakoformForm>, "get">;
 
-/** The relation reader owns only the store operations used to check live pins. */
-interface RelationResourceAddress {
-  readonly tenantId: string;
-  readonly space: string;
-  readonly apiVersion: string;
-  readonly kind: string;
-  readonly name: string;
-}
-
 interface RelationClaimHolder {
   readonly tenantId: string;
   readonly holderSpace: string;
@@ -32,9 +24,10 @@ interface RelationClaimHolder {
   readonly holderUid: string;
 }
 
+/** The relation reader owns only the store operations used to check live pins. */
 interface RelationStoreRead {
-  readResource(address: RelationResourceAddress): Promise<TakoformStoredResource | null>;
-  readRelations(address: RelationResourceAddress): Promise<readonly TakoformStoredRelation[]>;
+  readResource(address: ResourceAddress): Promise<TakoformStoredResource | null>;
+  readRelations(address: ResourceAddress): Promise<readonly TakoformStoredRelation[]>;
   resourcesByRelation(input: {
     readonly tenantId: string;
     readonly space: string;
@@ -191,7 +184,7 @@ export async function resolveRelations(input: {
   const instances = declarations.flatMap((relation) => relationInstances(relation, input.spec));
   const result: TakoformStoredRelation[] = [];
   for (const instance of instances) {
-    const address: RelationResourceAddress = {
+    const address: ResourceAddress = {
       tenantId: input.tenantId,
       space: input.space,
       apiVersion: instance.targetApiVersion,

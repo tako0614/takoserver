@@ -2,9 +2,15 @@ import { isSha256Digest as isDigest } from "../json.ts";
 import type { Row, Sql } from "../ports.ts";
 import type { ResourceListing } from "./inventory-store.ts";
 import type { TakoformStoredRelation } from "./relations.ts";
-import type { ResourceRelationTargetSnapshot } from "./store.ts";
 import { recordValue } from "./stored-values.ts";
 import type { TakoformStoredResource, TakoformV1Alpha3FormRef } from "./types.ts";
+
+/** One same-space, lifecycle-attested Resource relation snapshot. */
+export interface ResourceRelationTargetSnapshot {
+  readonly source: ResourceListing;
+  readonly relation: TakoformStoredRelation;
+  readonly target: ResourceListing;
+}
 
 /** Reads one lifecycle-attested relation and both Resources from the same SQL snapshot. */
 export function createResourceRelationSnapshotReadback(sql: Pick<Sql, "query">) {

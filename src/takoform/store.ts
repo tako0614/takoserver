@@ -69,12 +69,20 @@ import {
 } from "./limits.ts";
 import type { TakoformStoredRelation } from "./relations.ts";
 import { createTakoformReplayStore, type StoredReplay } from "./replay-store.ts";
+import type {
+  ResourceDeletionEffectPhase,
+  ResourceDeletionTombstone,
+  ResourceEffectKind,
+  ResourceEffectLedgerReadback,
+} from "./resource-deletion-readback.ts";
 import {
   createResourceDeletionReadback,
   resourceDeletionTombstone,
 } from "./resource-deletion-readback.ts";
+import type { ResourceRelationTargetSnapshot } from "./resource-relation-snapshot-readback.ts";
 import { createResourceRelationSnapshotReadback } from "./resource-relation-snapshot-readback.ts";
 import { recordValue, text } from "./stored-values.ts";
+import type { ResourceAddress } from "./types.ts";
 import {
   crossResourcePrecondition,
   type TakoformDriverReceipt,
@@ -87,6 +95,14 @@ export type {
   DeferredOperationPhase,
   DeferredOperationRecord,
 } from "./deferred-operation-readback.ts";
+export type {
+  ResourceDeletionEffect,
+  ResourceDeletionEffectPhase,
+  ResourceDeletionTombstone,
+  ResourceEffectKind,
+} from "./resource-deletion-readback.ts";
+export type { ResourceRelationTargetSnapshot } from "./resource-relation-snapshot-readback.ts";
+export type { ResourceAddress } from "./types.ts";
 
 const PROVIDER_APPLY_COMPENSATION_TARGET = Object.freeze({
   schema: "takoserver.provider-apply-compensation@v1",
@@ -99,30 +115,6 @@ const LEGACY_PROVIDER_MUTATION_SAGA_TABLE = "tf_provider_mutation_sagas";
 
 /** Internal classification used to retain a new command behind legacy evidence. */
 export const LEGACY_OPERATION_GENERATION_CONFLICT = "LEGACY_OPERATION_GENERATION_CONFLICT";
-
-/**
- * Durable Takoform state.
- *
- * A resource row stores the wire document whole, because that document *is* the
- * contract; columns exist only where something is queried, fenced, or made
- * unique. That keeps the schema honest — every column earns its place — and
- * means a wire field can be added without a migration.
- *
- * Writes are guarded rather than transactional. D1 has no interactive
- * transaction, so a fence is carried in the `WHERE` clause of the write itself
- * and confirmed through the changed-row count. This closes a race the in-memory
- * predecessor had: it checked a fence, awaited the provider, and only then
- * wrote, leaving a window in which two concurrent applies could both pass the
- * same fence.
- */
-
-export interface ResourceAddress {
-  readonly tenantId: string;
-  readonly space: string;
-  readonly apiVersion: string;
-  readonly kind: string;
-  readonly name: string;
-}
 
 export interface StoredPrepare {
   readonly fingerprint: string;
@@ -137,50 +129,6 @@ export interface OperationRecord {
   readonly state: "succeeded" | "failed";
   readonly createdAt: string;
   readonly resource?: TakoformStoredResource;
-}
-
-export type ResourceDeletionEffectPhase = "planned" | "dispatched" | "succeeded" | "cancelled";
-export type ResourceEffectKind =
-  | "apply"
-  | "import"
-  | "provision"
-  | "transfer-export"
-  | "transfer-import"
-  | "verify"
-  | "cancel-delete"
-  | "delete";
-
-/** Host-owned, provider-opaque events retained by a deletion tombstone. */
-export interface ResourceDeletionEffect {
-  readonly eventId?: string;
-  readonly operationId: string;
-  readonly kind?: ResourceEffectKind;
-  readonly phase: ResourceDeletionEffectPhase;
-  readonly operationMode?: "initial" | "recovery";
-  readonly providerPackRef?: string;
-  readonly providerInstallationRef?: string;
-  readonly nativeId?: string;
-  /** Provider-owned, redacted target descriptor retained only for evidence. */
-  readonly target?: JsonObject;
-  readonly disposition?: "deleted" | "retained";
-}
-
-/** Durable identity and closure fence for one deleted Resource incarnation. */
-export interface ResourceDeletionTombstone {
-  readonly tenantId: string;
-  readonly resourceUid: string;
-  readonly address: ResourceAddress;
-  readonly formRef: TakoformV1Alpha3FormRef;
-  readonly state: "live" | "pending" | "closed" | "cancelled";
-  readonly closureFence: number;
-  readonly effects: readonly ResourceDeletionEffect[];
-  readonly evidenceJson?: JsonObject;
-  readonly evidenceRef?: `sha256:${string}`;
-  readonly evidenceEffectDigest?: `sha256:${string}`;
-  readonly evidenceCheckedAt?: string;
-  readonly evidenceStatus?: "absent" | "present" | "indeterminate";
-  readonly createdAt: string;
-  readonly updatedAt: string;
 }
 
 export interface ResourceMutationCommit {
@@ -296,13 +244,6 @@ export interface ResourceWithRelations {
   readonly relations: readonly TakoformStoredRelation[];
 }
 
-/** One same-space, lifecycle-attested Resource relation snapshot. */
-export interface ResourceRelationTargetSnapshot {
-  readonly source: ResourceListing;
-  readonly relation: TakoformStoredRelation;
-  readonly target: ResourceListing;
-}
-
 export interface RelatedResource {
   readonly resource: TakoformStoredResource;
   readonly relations: readonly TakoformStoredRelation[];
@@ -311,7 +252,24 @@ export interface RelatedResource {
 export type { OperationListing, ResourceListing } from "./inventory-store.ts";
 export type { StoredReplay } from "./replay-store.ts";
 
-export interface TakoformStore extends ResourceExecutionEvidenceStore {
+/**
+ * Durable Takoform state.
+ *
+ * A resource row stores the wire document whole, because that document *is* the
+ * contract; columns exist only where something is queried, fenced, or made
+ * unique. That keeps the schema honest — every column earns its place — and
+ * means a wire field can be added without a migration.
+ *
+ * Writes are guarded rather than transactional. D1 has no interactive
+ * transaction, so a fence is carried in the `WHERE` clause of the write itself
+ * and confirmed through the changed-row count. This closes a race the in-memory
+ * predecessor had: it checked a fence, awaited the provider, and only then
+ * wrote, leaving a window in which two concurrent applies could both pass the
+ * same fence.
+ */
+export interface TakoformStore
+  extends ResourceExecutionEvidenceStore,
+    ResourceEffectLedgerReadback {
   /** Bounded lookup of a committed Endpoint output; never a second route ledger. */
   containerEndpointByHostname(
     hostname: string,
@@ -436,10 +394,6 @@ export interface TakoformStore extends ResourceExecutionEvidenceStore {
     readonly nativeId?: string;
     readonly target?: JsonObject;
   }): Promise<boolean>;
-  readResourceEffectLedger(
-    tenantId: string,
-    resourceUid: string,
-  ): Promise<readonly ResourceDeletionEffect[]>;
   cacheResourceDeletionEvidence(input: {
     readonly tenantId: string;
     readonly resourceUid: string;

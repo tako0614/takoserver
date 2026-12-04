@@ -1,8 +1,59 @@
 import { isSha256Digest as isDigest } from "../json.ts";
 import type { JsonObject, Row, Sql } from "../ports.ts";
-import type { ResourceDeletionEffect, ResourceDeletionTombstone, TakoformStore } from "./store.ts";
 import { integerColumn, recordValue, resourceAttestationFormRef, text } from "./stored-values.ts";
+import type { ResourceAddress, TakoformV1Alpha3FormRef } from "./types.ts";
 import { TakoformHostError } from "./types.ts";
+
+export type ResourceDeletionEffectPhase = "planned" | "dispatched" | "succeeded" | "cancelled";
+export type ResourceEffectKind =
+  | "apply"
+  | "import"
+  | "provision"
+  | "transfer-export"
+  | "transfer-import"
+  | "verify"
+  | "cancel-delete"
+  | "delete";
+
+/** Host-owned, provider-opaque events retained by a deletion tombstone. */
+export interface ResourceDeletionEffect {
+  readonly eventId?: string;
+  readonly operationId: string;
+  readonly kind?: ResourceEffectKind;
+  readonly phase: ResourceDeletionEffectPhase;
+  readonly operationMode?: "initial" | "recovery";
+  readonly providerPackRef?: string;
+  readonly providerInstallationRef?: string;
+  readonly nativeId?: string;
+  /** Provider-owned, redacted target descriptor retained only for evidence. */
+  readonly target?: JsonObject;
+  readonly disposition?: "deleted" | "retained";
+}
+
+/** Durable identity and closure fence for one deleted Resource incarnation. */
+export interface ResourceDeletionTombstone {
+  readonly tenantId: string;
+  readonly resourceUid: string;
+  readonly address: ResourceAddress;
+  readonly formRef: TakoformV1Alpha3FormRef;
+  readonly state: "live" | "pending" | "closed" | "cancelled";
+  readonly closureFence: number;
+  readonly effects: readonly ResourceDeletionEffect[];
+  readonly evidenceJson?: JsonObject;
+  readonly evidenceRef?: `sha256:${string}`;
+  readonly evidenceEffectDigest?: `sha256:${string}`;
+  readonly evidenceCheckedAt?: string;
+  readonly evidenceStatus?: "absent" | "present" | "indeterminate";
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ResourceEffectLedgerReadback {
+  readResourceEffectLedger(
+    tenantId: string,
+    resourceUid: string,
+  ): Promise<readonly ResourceDeletionEffect[]>;
+}
 
 export function createResourceDeletionReadback(sql: Pick<Sql, "query">) {
   function readAttestationRows(key: Pick<ResourceDeletionTombstone, "tenantId" | "resourceUid">) {
@@ -31,7 +82,7 @@ export function createResourceDeletionReadback(sql: Pick<Sql, "query">) {
     },
 
     async readResourceDeletion(
-      this: Pick<TakoformStore, "readResourceEffectLedger">,
+      this: ResourceEffectLedgerReadback,
       tenantId: string,
       resourceUid: string,
     ): Promise<ResourceDeletionTombstone | null> {
