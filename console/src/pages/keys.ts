@@ -12,13 +12,13 @@ import {
 } from "../state.ts";
 import {
   badge,
-  bindSearchShortcut,
   card,
   copyable,
   empty,
   explain,
   ICON,
   icon,
+  listFilterToolbar,
   type ModalOptions,
   openModal,
   refreshButton,
@@ -91,7 +91,14 @@ export function keysPage(organizationId: string): Child {
   const filter = signal("");
   const totalCount = signal(0);
   const matchedCount = signal(0);
-  const filterControls = createKeysFilterToolbar(filter, totalCount, matchedCount, isPageCurrent);
+  const filterControls = listFilterToolbar({
+    id: "keys-filter",
+    label: () => tr("名前、ID、スコープで絞り込み", "Filter by name, ID, or scope"),
+    filter,
+    total: totalCount,
+    matched: matchedCount,
+    isActive: isPageCurrent,
+  });
   // Asked once per page. An already-open dialog follows the answer without
   // replacing the person's inputs; an unreadable document never offers AI.
   const discovery = resource(() => api.hostDiscovery());
@@ -255,73 +262,6 @@ function matchingKeys(apiKeys: readonly ApiKey[], query: string): readonly ApiKe
       key.id.toLowerCase().includes(needle) ||
       key.scopes.some((scope) => scope.toLowerCase().includes(needle)),
   );
-}
-
-function createKeysFilterToolbar(
-  filter: ReturnType<typeof signal<string>>,
-  total: ReturnType<typeof signal<number>>,
-  matched: ReturnType<typeof signal<number>>,
-  isActive: () => boolean,
-): { readonly element: Child; readonly clear: () => void } {
-  const input = h("input", {
-    class: "input",
-    id: "keys-filter",
-    name: "filter",
-    autocomplete: "off",
-    type: "search",
-    placeholder: tr("名前、ID、スコープで絞り込み", "Filter by name, ID, or scope"),
-    "aria-label": tr("名前、ID、スコープで絞り込み", "Filter by name, ID, or scope"),
-    value: "",
-    onInput: (event: Event) => filter.set((event.target as HTMLInputElement).value),
-  });
-  const clear = (): void => {
-    input.value = "";
-    filter.set("");
-    input.focus?.();
-  };
-  bindSearchShortcut(input, () => filter.set(""), isActive);
-  // Keep the status live region exposed in the accessibility tree even while
-  // inactive (visually-hidden rather than display: none) so the very first
-  // filter keystroke or paste is announced reliably by screen readers.
-  const count = h("span", {
-    class: "filter-count visually-hidden",
-    role: "status",
-    "aria-live": "polite",
-  });
-  const clearButton = h(
-    "button",
-    {
-      class: "btn btn--ghost btn--sm",
-      type: "button",
-      "aria-label": tr("絞り込みをクリア", "Clear filter"),
-      hidden: true,
-      onClick: clear,
-    },
-    tr("クリア", "Clear"),
-  );
-  effect(() => {
-    const active = filter() !== "";
-    count.className = active ? "filter-count" : "filter-count visually-hidden";
-    clearButton.hidden = !active;
-    count.replaceChildren(
-      active ? text(tr(`${matched()} / ${total()} 件`, `${matched()} of ${total()}`)) : text(""),
-    );
-  });
-  return {
-    clear,
-    element: h(
-      "div",
-      { class: "toolbar" },
-      h(
-        "div",
-        { class: "search-box" },
-        input,
-        h("kbd", { class: "kbd-hint", "aria-hidden": "true" }, "/"),
-      ),
-      count,
-      clearButton,
-    ),
-  };
 }
 
 function table(
