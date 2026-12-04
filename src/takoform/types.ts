@@ -260,6 +260,19 @@ export interface TakoformStandardServiceResolver {
   } | null>;
 }
 
+/** The exact accepted create and its current Host execution lease. */
+export type TakoformApplyRecoveryInput = {
+  readonly operationId: string;
+  readonly executionAuthority: TakoformProviderExecutionAuthority;
+  readonly tenantId: string;
+  readonly resourceUid: string;
+  readonly form: InstalledTakoformForm;
+  readonly name: string;
+  readonly space: string;
+  readonly selection: TakoformApplySelection;
+  readonly commercialAuthority?: TakoformCommercialAuthority;
+};
+
 export interface TakoformResourceDriver {
   readonly workerClassRuntime?: import("../worker-class-runtime-port.ts").WorkerClassRuntime;
   readonly runtimeInputPolicy?: TakoformRuntimeInputPolicy;
@@ -300,33 +313,15 @@ export interface TakoformResourceDriver {
    * driver's whole-operation refusal. An exact pre-compensation nomination
    * only permits the Host to consider its separate compensation checks.
    */
-  readonly concludeApplyNoEffect?: (input: {
-    readonly operationId: string;
-    readonly executionAuthority: TakoformProviderExecutionAuthority;
-    readonly tenantId: string;
-    readonly resourceUid: string;
-    readonly form: InstalledTakoformForm;
-    readonly name: string;
-    readonly space: string;
-    readonly selection: TakoformApplySelection;
-    readonly commercialAuthority?: TakoformCommercialAuthority;
-  }) => Promise<undefined | ProviderApplyCompensationNomination>;
+  readonly concludeApplyNoEffect?: (
+    input: TakoformApplyRecoveryInput,
+  ) => Promise<undefined | ProviderApplyCompensationNomination>;
   /**
    * Compensates provider effects for one exact accepted create. This has the
    * same closed Host authority as no-effect conclusion, but it never proves
    * the original attempt idle and therefore retains compensated history.
    */
-  readonly compensateApply?: (input: {
-    readonly operationId: string;
-    readonly executionAuthority: TakoformProviderExecutionAuthority;
-    readonly tenantId: string;
-    readonly resourceUid: string;
-    readonly form: InstalledTakoformForm;
-    readonly name: string;
-    readonly space: string;
-    readonly selection: TakoformApplySelection;
-    readonly commercialAuthority?: TakoformCommercialAuthority;
-  }) => Promise<void>;
+  readonly compensateApply?: (input: TakoformApplyRecoveryInput) => Promise<void>;
   apply(input: {
     readonly operationId: string;
     /** Caller-chosen Host idempotency identity, retained across operation recovery. */

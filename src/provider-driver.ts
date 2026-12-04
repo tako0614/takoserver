@@ -58,6 +58,7 @@ import { validateStandardServiceSlots } from "./takoform/standard-services.ts";
 import type { TakoformStore } from "./takoform/store.ts";
 import type {
   InstalledTakoformForm,
+  TakoformApplyRecoveryInput,
   TakoformDriverReceipt,
   TakoformDriverRelation,
   TakoformFormAvailability,
@@ -1774,19 +1775,10 @@ export function createProviderDriver(
     ...([...byId.values()].some((provider) => provider.concludeApplyNoEffect !== undefined)
       ? {
           async concludeApplyNoEffect(
-            input: Parameters<NonNullable<TakoformResourceDriver["concludeApplyNoEffect"]>>[0],
+            input: TakoformApplyRecoveryInput,
           ): Promise<undefined | ProviderApplyCompensationNomination> {
             const selection = input.selection;
-            if (
-              selection.kind !== "provider" ||
-              selection.incumbent !== undefined ||
-              !sameForm(selection.technicalOffering.form, input.form.identity.formRef) ||
-              !selection.technicalOffering.capabilities.includes("create") ||
-              input.executionAuthority.tenantId !== input.tenantId ||
-              input.executionAuthority.resourceUid !== input.resourceUid
-            ) {
-              throw new ProviderMutationRecoveryError("indeterminate");
-            }
+            assertAcceptedCreateRecoverySelection(selection, input);
             const provider = byId.get(selection.providerPackRef);
             const concludeApplyNoEffect = provider?.concludeApplyNoEffect;
             if (!provider) {
@@ -1887,23 +1879,12 @@ export function createProviderDriver(
       : {}),
     ...([...byId.values()].some((provider) => provider.compensateApply !== undefined)
       ? {
-          async compensateApply(
-            input: Parameters<NonNullable<TakoformResourceDriver["compensateApply"]>>[0],
-          ): Promise<void> {
+          async compensateApply(input: TakoformApplyRecoveryInput): Promise<void> {
             // Preserve the accepted identity across wallet/provider awaits. Neither
             // the caller nor the Provider receives this proof-consumption snapshot.
             const accepted = structuredClone(input);
             const selection = accepted.selection;
-            if (
-              selection.kind !== "provider" ||
-              selection.incumbent !== undefined ||
-              !sameForm(selection.technicalOffering.form, accepted.form.identity.formRef) ||
-              !selection.technicalOffering.capabilities.includes("create") ||
-              accepted.executionAuthority.tenantId !== accepted.tenantId ||
-              accepted.executionAuthority.resourceUid !== accepted.resourceUid
-            ) {
-              throw new ProviderMutationRecoveryError("indeterminate");
-            }
+            assertAcceptedCreateRecoverySelection(selection, accepted);
             const provider = byId.get(selection.providerPackRef);
             if (!provider) throw new ProviderMutationRecoveryError("indeterminate");
             if (!matchesInstalledInstallation(provider, selection.providerInstallationRef)) {
@@ -3142,6 +3123,22 @@ function phaseRank(phase: "planned" | "dispatched" | "succeeded" | "cancelled"):
     case "succeeded":
     case "cancelled":
       return 2;
+  }
+}
+
+function assertAcceptedCreateRecoverySelection(
+  selection: TakoformApplySelection,
+  input: TakoformApplyRecoveryInput,
+): asserts selection is Extract<TakoformApplySelection, { readonly kind: "provider" }> {
+  if (
+    selection.kind !== "provider" ||
+    selection.incumbent !== undefined ||
+    !sameForm(selection.technicalOffering.form, input.form.identity.formRef) ||
+    !selection.technicalOffering.capabilities.includes("create") ||
+    input.executionAuthority.tenantId !== input.tenantId ||
+    input.executionAuthority.resourceUid !== input.resourceUid
+  ) {
+    throw new ProviderMutationRecoveryError("indeterminate");
   }
 }
 
