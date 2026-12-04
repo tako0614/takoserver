@@ -144,18 +144,11 @@ func (service *Service) VerifySet(ctx context.Context, request Request) (Respons
 	if service == nil || service.core == nil || !digestPattern.MatchString(service.identity.ArtifactDigest) {
 		return Response{}, fmt.Errorf("%w: verifier identity is incomplete", ErrInvalidRequest)
 	}
-	if err := validateRequest(request); err != nil {
+	input, err := prepareCoreInput(request)
+	if err != nil {
 		return Response{}, err
 	}
-	result, err := service.core.Verify(CoreInput{
-		ExpectedSourceCommit: request.ExpectedSourceCommit,
-		PublisherPolicy:      append([]byte(nil), request.PublisherPolicy...),
-		TrustedRoot:          append([]byte(nil), request.TrustedRoot...),
-		Checkpoint:           append([]byte(nil), request.Checkpoint...),
-		CheckpointBundle:     append([]byte(nil), request.CheckpointBundle...),
-		PreviousCheckpoint:   clonePin(request.PreviousCheckpoint),
-		Packages:             clonePackages(request.Packages),
-	})
+	result, err := service.core.Verify(input)
 	if err != nil {
 		return Response{}, err
 	}
@@ -170,54 +163,62 @@ func (service *Service) VerifySet(ctx context.Context, request Request) (Respons
 	}, nil
 }
 
-func validateRequest(request Request) error {
+func prepareCoreInput(request Request) (CoreInput, error) {
 	if request.Protocol != Protocol || !commitPattern.MatchString(request.ExpectedSourceCommit) {
-		return fmt.Errorf("%w: protocol or source commit", ErrInvalidRequest)
+		return CoreInput{}, fmt.Errorf("%w: protocol or source commit", ErrInvalidRequest)
 	}
 	if len(request.PublisherPolicy) == 0 || len(request.TrustedRoot) == 0 || len(request.Checkpoint) == 0 || len(request.CheckpointBundle) == 0 {
-		return fmt.Errorf("%w: trust closure is incomplete", ErrInvalidRequest)
+		return CoreInput{}, fmt.Errorf("%w: trust closure is incomplete", ErrInvalidRequest)
 	}
 	if len(request.Packages) == 0 || len(request.Packages) > MaxPackages {
-		return fmt.Errorf("%w: package count", ErrInvalidRequest)
+		return CoreInput{}, fmt.Errorf("%w: package count", ErrInvalidRequest)
 	}
 	if request.PreviousCheckpoint != nil && (!digestPattern.MatchString(request.PreviousCheckpoint.Digest) || !digestPattern.MatchString(request.PreviousCheckpoint.EntriesDigest)) {
-		return fmt.Errorf("%w: previous checkpoint pin", ErrInvalidRequest)
+		return CoreInput{}, fmt.Errorf("%w: previous checkpoint pin", ErrInvalidRequest)
 	}
 	total := len(request.PublisherPolicy) + len(request.TrustedRoot) + len(request.Checkpoint) + len(request.CheckpointBundle)
 	packageKeys := make(map[string]struct{}, len(request.Packages))
 	for _, candidate := range request.Packages {
 		if !digestPattern.MatchString(candidate.PackageDigest) || len(candidate.FormRef) == 0 || len(candidate.Index) == 0 || len(candidate.Bundle) == 0 {
-			return fmt.Errorf("%w: package closure is incomplete", ErrInvalidRequest)
+			return CoreInput{}, fmt.Errorf("%w: package closure is incomplete", ErrInvalidRequest)
 		}
 		key := candidate.PackageDigest + "\x00" + string(candidate.FormRef)
 		if _, duplicate := packageKeys[key]; duplicate {
-			return fmt.Errorf("%w: duplicate package", ErrInvalidRequest)
+			return CoreInput{}, fmt.Errorf("%w: duplicate package", ErrInvalidRequest)
 		}
 		packageKeys[key] = struct{}{}
 		if len(candidate.Files) == 0 || len(candidate.Files) > MaxFilesPerPackage {
-			return fmt.Errorf("%w: file count", ErrInvalidRequest)
+			return CoreInput{}, fmt.Errorf("%w: file count", ErrInvalidRequest)
 		}
 		packageBytes := len(candidate.Index) + len(candidate.Bundle)
 		paths := map[string]struct{}{"package-index.json": {}}
 		for _, file := range candidate.Files {
 			if file.Path == "" || !fs.ValidPath(file.Path) || file.Path == "." || file.Path == "package-index.json" || len(file.Bytes) == 0 {
-				return fmt.Errorf("%w: package path", ErrInvalidRequest)
+				return CoreInput{}, fmt.Errorf("%w: package path", ErrInvalidRequest)
 			}
 			if _, duplicate := paths[file.Path]; duplicate {
-				return fmt.Errorf("%w: duplicate package path", ErrInvalidRequest)
+				return CoreInput{}, fmt.Errorf("%w: duplicate package path", ErrInvalidRequest)
 			}
 			paths[file.Path] = struct{}{}
 			packageBytes += len(file.Bytes)
 		}
 		if packageBytes > MaxPackageBytes {
-			return fmt.Errorf("%w: package bytes", ErrInvalidRequest)
+			return CoreInput{}, fmt.Errorf("%w: package bytes", ErrInvalidRequest)
 		}
 		total += packageBytes
 		if total > MaxSetBytes {
-			return fmt.Errorf("%w: set bytes", ErrInvalidRequest)
+			return CoreInput{}, fmt.Errorf("%w: set bytes", ErrInvalidRequest)
 		}
 	}
-	return nil
+	return CoreInput{
+		ExpectedSourceCommit: request.ExpectedSourceCommit,
+		PublisherPolicy:      append([]byte(nil), request.PublisherPolicy...),
+		TrustedRoot:          append([]byte(nil), request.TrustedRoot...),
+		Checkpoint:           append([]byte(nil), request.Checkpoint...),
+		CheckpointBundle:     append([]byte(nil), request.CheckpointBundle...),
+		PreviousCheckpoint:   clonePin(request.PreviousCheckpoint),
+		Packages:             clonePackages(request.Packages),
+	}, nil
 }
 
 func clonePin(pin *CheckpointPin) *CheckpointPin {
