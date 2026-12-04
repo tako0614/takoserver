@@ -14,6 +14,7 @@ import {
   formPackagePayloadLimit,
   formPackagePayloadTotal,
   hasExactFormPackageObjectClosure,
+  isSafeManifestPath,
   readBoundedFormPackageStream,
 } from "./form-package-limits.ts";
 import { validateFormRef } from "./forms.ts";
@@ -511,17 +512,6 @@ function exactFileKeys(value: JsonObject): boolean {
     keys.includes("digest") &&
     keys.includes("path") &&
     keys.includes("size")
-  );
-}
-
-function isSafeManifestPath(value: string): boolean {
-  return (
-    value.length > 0 &&
-    value.length <= 512 &&
-    !value.startsWith("/") &&
-    !value.includes("\\") &&
-    !value.includes("\u0000") &&
-    value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..")
   );
 }
 

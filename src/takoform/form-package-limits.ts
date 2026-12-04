@@ -17,6 +17,18 @@ export const FORM_PACKAGE_LIMITS = {
 export const FORM_DEFINITION_MEDIA_TYPE =
   "application/vnd.takoform.form-definition.v1+json" as const;
 
+/** Validate the relative path declared by a Form Package manifest. */
+export function isSafeManifestPath(value: string): boolean {
+  return (
+    value.length > 0 &&
+    value.length <= 512 &&
+    !value.startsWith("/") &&
+    !value.includes("\\") &&
+    !value.includes("\u0000") &&
+    value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..")
+  );
+}
+
 /** Core treats all JSON media types as JSON payloads before the definition override. */
 export function isFormPackageJsonMediaType(mediaType: string | undefined): boolean {
   return (
