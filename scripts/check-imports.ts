@@ -691,6 +691,11 @@ const LAYERS: readonly Layer[] = [
   },
   {
     name: "core",
+    match: /^src\/selfhost-object-body\.ts$/u,
+    may: [],
+  },
+  {
+    name: "core",
     match: /^src\/edge-identity-classes\.ts$/u,
     may: [],
   },

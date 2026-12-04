@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { decodeSelfhostObjectBodyFrames, SelfhostObjectError } from "../selfhost-object-store.ts";
+import { decodeSelfhostObjectBodyFrames, SelfhostObjectError } from "../selfhost-object-body.ts";
 import type {
   SelfhostV2ObjectBucketAccess,
   SelfhostV2ObjectBucketIdentity,
