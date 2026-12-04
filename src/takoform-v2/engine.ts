@@ -43,6 +43,17 @@ function wakeAfterCommit(wake?: () => void): void {
   }
 }
 
+function completeRecoveredAcceptance(
+  winner: V2Operation,
+  attempted: Pick<AcceptRecord, "id">,
+  wake?: () => void,
+): V2Operation {
+  // After an ambiguous SQL acknowledgment, only this invocation's newly
+  // minted Operation may request a wake.
+  if (winner.id === attempted.id) wakeAfterCommit(wake);
+  return winner;
+}
+
 function validName(value: string): boolean {
   return namePattern.test(value);
 }
@@ -669,13 +680,7 @@ export function createTakoformV2Engine(
         if (result === "resource_busy") fail("resource_busy", 409);
       } catch (error) {
         const winner = await winnerAfterRace(principal, key, fingerprint, privateInputs);
-        if (winner) {
-          // Some SQL adapters persist the exact row before an unreliable
-          // changes count throws. Only our newly minted ID may wake it; a
-          // concurrent idempotency winner is a replay, not this acceptance.
-          if (winner.id === record.id) wakeAfterCommit(wake);
-          return winner;
-        }
+        if (winner) return completeRecoveredAcceptance(winner, record, wake);
         if (await store.activeName(desired.space, desired.name)) {
           fail("name_conflict", 409);
         }
@@ -820,18 +825,12 @@ export function createTakoformV2Engine(
           fingerprint,
           privateInputs,
         );
-        if (winner) {
-          if (winner.id === record.id) wakeAfterCommit(wake);
-          return winner;
-        }
+        if (winner) return completeRecoveredAcceptance(winner, record, wake);
         if (referenceUnavailable(error)) fail("dependency_conflict", 409);
         throw error;
       }
       const winner = await winnerAfterRace(input.principal, input.key, fingerprint, privateInputs);
-      if (winner) {
-        if (winner.id === record.id) wakeAfterCommit(wake);
-        return winner;
-      }
+      if (winner) return completeRecoveredAcceptance(winner, record, wake);
       // The admission predicate, or the pending-referrer serialization guard.
       if (result === "reference_conflict") fail("dependency_conflict", 409);
       if (result === "dependency_conflict")
@@ -891,18 +890,12 @@ export function createTakoformV2Engine(
         }
       } catch (error) {
         const winner = await winnerAfterRace(input.principal, input.key, fingerprint);
-        if (winner) {
-          if (winner.id === record.id) wakeAfterCommit(wake);
-          return winner;
-        }
+        if (winner) return completeRecoveredAcceptance(winner, record, wake);
         if (referenceUnavailable(error)) fail("dependency_conflict", 409);
         throw error;
       }
       const winner = await winnerAfterRace(input.principal, input.key, fingerprint);
-      if (winner) {
-        if (winner.id === record.id) wakeAfterCommit(wake);
-        return winner;
-      }
+      if (winner) return completeRecoveredAcceptance(winner, record, wake);
       if (await store.hasReferences(target.uid)) {
         fail("dependency_conflict", 409);
       }
