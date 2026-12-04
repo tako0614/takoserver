@@ -7,7 +7,7 @@ import {
   type DeploymentRuntimeBindingRelation,
 } from "./deployment-composition.ts";
 import { type EdgeFormBundle, edgeProviderOffering } from "./edge-forms.ts";
-import { HOSTED_EDGE_IDENTITY_CLASSES } from "./hosted-edge-supplies.ts";
+import { EDGE_IDENTITY_CLASSES } from "./edge-identity-classes.ts";
 import { canonicalJson } from "./json.ts";
 import type {
   Provider,
@@ -72,14 +72,11 @@ export { hasExactSelfhostActorClosure } from "./selfhost-actor-contract-closure.
 /**
  * The resource class each identity Form is sold as here.
  *
- * The four hosted edge classes plus the current ObjectBucket. It is a self-host
- * map rather than the hosted one because the two Hosts no longer realize the
- * same supplies in the same way: this machine backs a bucket with files under
- * its own data root, where the hosted map describes what a reviewed Cloudflare
- * installation sells.
+ * Self-host adds ObjectBucket to the shared Edge identity classes. This machine
+ * backs a bucket with files under its own data root.
  */
 const SELFHOST_IDENTITY_CLASSES = {
-  ...HOSTED_EDGE_IDENTITY_CLASSES,
+  ...EDGE_IDENTITY_CLASSES,
   ObjectBucket: "storage.object",
 } as const;
 
@@ -448,10 +445,9 @@ export function createSelfhostComposition(
     for (const form of options.edge.forms) {
       const kind = form.identity.formRef.kind;
       if (form.role === "identity") {
-        if (!(kind in HOSTED_EDGE_IDENTITY_CLASSES)) continue;
+        if (!(kind in EDGE_IDENTITY_CLASSES)) continue;
         if (!workerRuntimeAvailable && kind === "ModuleWorker") continue;
-        const resourceClass =
-          HOSTED_EDGE_IDENTITY_CLASSES[kind as keyof typeof HOSTED_EDGE_IDENTITY_CLASSES];
+        const resourceClass = EDGE_IDENTITY_CLASSES[kind as keyof typeof EDGE_IDENTITY_CLASSES];
         const offering = edgeProviderOffering(form, {
           id: `${resourceClass}.standard`,
           regions: ["global"],

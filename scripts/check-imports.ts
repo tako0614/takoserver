@@ -690,6 +690,11 @@ const LAYERS: readonly Layer[] = [
     may: [],
   },
   {
+    name: "core",
+    match: /^src\/edge-identity-classes\.ts$/u,
+    may: [],
+  },
+  {
     // Plain schema/build DATA and fixed predicates are shared below adapters/app.
     name: "core",
     match: /^src\/auth103-native-source-contract\.ts$/u,
