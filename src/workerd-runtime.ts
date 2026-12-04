@@ -4796,6 +4796,26 @@ interface ReadbackCapture {
   readonly assets?: Map<string, Uint8Array>;
 }
 
+function createVersionMaterialReadback() {
+  const capture: Required<ReadbackCapture> = {
+    application: new Map(),
+    hostPrivate: new Map(),
+    assets: new Map(),
+  };
+  return {
+    capture,
+    readManifest(generationRoot: string, storageKey: string, manifest: unknown) {
+      const moduleRoot = join(generationRoot, storageKey);
+      return readValidatedManifest(
+        moduleRoot,
+        join(moduleRoot, ASSETS_ROOT_DIRECTORY),
+        manifest,
+        capture,
+      );
+    },
+  };
+}
+
 /**
  * Whether this publication runs through a generated entrypoint.
  *
@@ -5517,20 +5537,10 @@ async function readWorkerdSelectedVersion(
     throw new Error("unusable worker active version snapshot");
   }
 
-  const capture: Required<ReadbackCapture> = {
-    application: new Map(),
-    hostPrivate: new Map(),
-    assets: new Map(),
-  };
+  const { capture, readManifest } = createVersionMaterialReadback();
   let manifest: StoredManifest;
   try {
-    const moduleRoot = join(deployment.generationRoot, stored.storageKey);
-    manifest = await readValidatedManifest(
-      moduleRoot,
-      join(moduleRoot, ASSETS_ROOT_DIRECTORY),
-      selectedManifest,
-      capture,
-    );
+    manifest = await readManifest(deployment.generationRoot, stored.storageKey, selectedManifest);
   } catch {
     throw new Error("unusable worker active version snapshot");
   }
@@ -5760,20 +5770,10 @@ export async function readWorkerdActiveActorGraph(
     )
       throw new Error("unusable worker active Actor graph");
 
-    const capture: Required<ReadbackCapture> = {
-      application: new Map(),
-      hostPrivate: new Map(),
-      assets: new Map(),
-    };
+    const { capture, readManifest } = createVersionMaterialReadback();
     let manifest: Manifest;
     try {
-      const moduleRoot = join(deployment.generationRoot, stored.storageKey);
-      const validated = await readValidatedManifest(
-        moduleRoot,
-        join(moduleRoot, ASSETS_ROOT_DIRECTORY),
-        identity,
-        capture,
-      );
+      const validated = await readManifest(deployment.generationRoot, stored.storageKey, identity);
       if (isStaticManifest(validated)) throw new Error("static Version has no Actor class");
       manifest = validated;
     } catch {
