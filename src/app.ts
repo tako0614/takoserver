@@ -52,7 +52,7 @@ import {
   type PaymentEventContext,
   type PaymentEvents,
 } from "./payment-events.ts";
-import type { Clock, ObjectStoreAccess, Sql } from "./ports.ts";
+import type { Clock, Sql } from "./ports.ts";
 import { createProviderDriver, createProviderFormAvailability } from "./provider-driver.ts";
 import { createProviderMetering } from "./provider-metering.ts";
 import type { ProviderPack } from "./provider-pack.ts";
@@ -71,16 +71,13 @@ import {
   type ArtifactReconciler,
   createTakoformArtifactReconciler,
 } from "./takoform/artifacts/reconciler.ts";
-import {
-  createTakoformArtifacts,
-  type TakoformArtifactTransport,
-} from "./takoform/artifacts/transport.ts";
+import { createTakoformArtifacts } from "./takoform/artifacts/transport.ts";
 import { installedBindings } from "./takoform/bindings.ts";
 import { createTakoformEngine } from "./takoform/engine.ts";
 import { installedForms, sameFormRef } from "./takoform/forms.ts";
+import type { RetainedHostPorts } from "./app-retained-host.ts";
 import { createAppRetainedHost } from "./app-retained-host.ts";
 import type { CreateTakoformHostOptions } from "./takoform/host.ts";
-import type { TakoformHostAuthority } from "./takoform/host-authority.ts";
 import { createDeferredOperations } from "./takoform/operations.ts";
 import { createTakoformRoutes, DEFAULT_TAKOFORM_ROUTES } from "./takoform/routes.ts";
 import type { TakoformStore } from "./takoform/store.ts";
@@ -92,7 +89,6 @@ import type {
   TakoformHost,
   TakoformHostResourceScope,
   TakoformResourceDriver,
-  TakoformStandardServiceResolver,
 } from "./takoform/types.ts";
 import { TakoformHostError } from "./takoform/types.ts";
 import {
@@ -146,7 +142,7 @@ import {
  * either of them leaking into the other.
  */
 
-export interface AppPorts {
+export interface AppPorts extends RetainedHostPorts {
   /** Entry-owned fresh primary request composition; absent preserves ordinary construction. */
   readonly workerRequest?: WorkerRequestAppInputs & {
     /** Original graph opt-in; matching objects and alternate construction inputs are refused. */
@@ -161,8 +157,6 @@ export interface AppPorts {
     readonly store: TakoformStore;
     readonly deployments: ResourceDeploymentStore;
   }) => (request: Request) => Promise<Response | null>;
-  readonly sql: Sql;
-  readonly objects: ObjectStoreAccess;
   readonly identity: ExternalIdentityVerifier;
   readonly settlement: FundingSettlementVerifier;
   /** Frozen operator tariff; absent keeps the Organization billing API disabled. */
@@ -198,7 +192,6 @@ export interface AppPorts {
   readonly meteringRates?: MeteringRates | undefined;
   /** OpenAI-compatible inference backend. Absent keeps the AI route unavailable. */
   readonly ai?: AiGateway;
-  readonly publicOrigin: string;
   /** Required, explicit v2 wire identity and supported Form composition. */
   readonly v2: V2ApplicationConfig;
   /** Code-selected complete and retained-only v2 backends on one Host authority. */
@@ -221,10 +214,6 @@ export interface AppPorts {
   readonly v2ArtifactSourceFactory?: V2OperatorArtifactSourceFactory;
   /** Explicit operator-private v2 keyring; absent disables privateInputs. */
   readonly v2PrivateInputCustody?: V2PrivateInputCustody;
-  /** Current Cloudflare Worker Version, retained only as operation and audit provenance. */
-  readonly publicWorkerVersionId?: string;
-  /** Current semantic Form implementation identity. */
-  readonly formImplementationDigest?: `sha256:${string}`;
   /** Complete integration-only JIT key authority configuration, or no route. */
   readonly integrationE2eCredentialAuthority?: IntegrationE2eCredentialAuthorityConfig;
   /** Existing-key, integration-only fixed organization bootstrap, or no route. */
@@ -238,11 +227,6 @@ export interface AppPorts {
   readonly forms: readonly InstalledTakoformForm[];
   /** Exact portable BindingDefinitions installed by this Host composition. */
   readonly bindings?: readonly InstalledTakoformBinding[];
-  /** Literal stable-v1 public Host catalog, distinct from historical product/provider Forms. */
-  readonly hostForms: readonly InstalledTakoformForm[];
-  readonly hostBindings?: readonly InstalledTakoformBinding[];
-  /** Host-owned exact stable standard-service integrations. */
-  readonly standardServiceResolver?: TakoformStandardServiceResolver;
   /** How a caller may sign in to this deployment. */
   readonly identityProviders?: readonly IdentityProviderDescriptor[];
   /**
@@ -258,8 +242,6 @@ export interface AppPorts {
   readonly artifactConsumerProvider?: ArtifactConsumerProviderReader;
   /** Explicit Host availability policy; production derives one from its provider composition. */
   readonly availability?: TakoformFormAvailabilityResolver;
-  /** Explicit authority override for conformance tests; production derives D1/R2 authority here. */
-  readonly hostAuthority?: TakoformHostAuthority;
   readonly offerings: readonly Offering[];
   readonly signingKey?: SigningKey;
   /**
@@ -269,19 +251,6 @@ export interface AppPorts {
   readonly selfhostTenantRunCredentialAuthority?: (
     originReservations: Pick<WorkerEndpointOriginReservations, "read">,
   ) => TenantRunCredentialAdmission & TenantRunCredentialIssuance;
-  /** Shared with a provider that publishes committed bundles. */
-  readonly artifacts?: TakoformArtifactTransport;
-  /**
-   * Replaces the Takoform Host entirely. Used by conformance tests that need to
-   * drive the lane with their own authentication; production never sets it.
-   */
-  readonly takoformHost?: TakoformHost;
-  /** Explicit assembly seam for tests; production entries never provide it. */
-  readonly takoformHostFactory?: (
-    options: Omit<CreateTakoformHostOptions, "authority">,
-  ) => TakoformHost;
-  /** Test-only observer of the exact legacy Host selected for private repair. Never routed. */
-  readonly captureLegacyHostForTests?: (host: TakoformHost) => void;
   readonly clock?: Clock;
   readonly randomId?: () => string;
 }

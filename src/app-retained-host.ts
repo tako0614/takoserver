@@ -1,26 +1,45 @@
-import type { AppPorts } from "./app.ts";
 import type { AttachmentService } from "./attachments.ts";
+import type { TakoformArtifactTransport } from "./takoform/artifacts/transport.ts";
 import { type CreateTakoformHostOptions, createTakoformHost } from "./takoform/host.ts";
+import type { TakoformHostAuthority } from "./takoform/host-authority.ts";
 import { createTakoformHostAuthority } from "./takoform/host-authority.ts";
-import type { TakoformHost } from "./takoform/types.ts";
+import type {
+  InstalledTakoformBinding,
+  InstalledTakoformForm,
+  TakoformHost,
+  TakoformStandardServiceResolver,
+} from "./takoform/types.ts";
 
-type RetainedHostPorts = Pick<
-  AppPorts,
-  | "sql"
-  | "objects"
-  | "publicOrigin"
-  | "publicWorkerVersionId"
-  | "formImplementationDigest"
-  | "hostForms"
-  | "hostBindings"
-  | "hostAuthority"
-  | "artifacts"
-  | "standardServiceResolver"
-  | "providers"
-  | "takoformHost"
-  | "takoformHostFactory"
-  | "captureLegacyHostForTests"
->;
+/** Configuration consumed by the retained Host composition. */
+export interface RetainedHostPorts extends Pick<CreateTakoformHostOptions, "sql" | "objects"> {
+  readonly publicOrigin: string;
+  /** Current Cloudflare Worker Version, retained only as operation and audit provenance. */
+  readonly publicWorkerVersionId?: string;
+  /** Current semantic Form implementation identity. */
+  readonly formImplementationDigest?: `sha256:${string}`;
+  /** Literal stable-v1 public Host catalog, distinct from historical product/provider Forms. */
+  readonly hostForms: readonly InstalledTakoformForm[];
+  readonly hostBindings?: readonly InstalledTakoformBinding[];
+  /** Host-owned exact stable standard-service integrations. */
+  readonly standardServiceResolver?: TakoformStandardServiceResolver;
+  /** Enables deferred operations when the Host has configured Providers. */
+  readonly providers?: readonly unknown[];
+  /** Explicit authority override for conformance tests; production derives D1/R2 authority here. */
+  readonly hostAuthority?: TakoformHostAuthority;
+  /** Shared with a provider that publishes committed bundles. */
+  readonly artifacts?: TakoformArtifactTransport;
+  /**
+   * Replaces the Takoform Host entirely. Used by conformance tests that need to
+   * drive the lane with their own authentication; production never sets it.
+   */
+  readonly takoformHost?: TakoformHost;
+  /** Explicit assembly seam for tests; production entries never provide it. */
+  readonly takoformHostFactory?: (
+    options: Omit<CreateTakoformHostOptions, "authority">,
+  ) => TakoformHost;
+  /** Test-only observer of the exact legacy Host selected for private repair. Never routed. */
+  readonly captureLegacyHostForTests?: (host: TakoformHost) => void;
+}
 
 type HostProvision = NonNullable<CreateTakoformHostOptions["provision"]>;
 

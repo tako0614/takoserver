@@ -134,7 +134,10 @@ test("the generated 17-Form corpus is candidate input, never runtime admission",
   const candidates = currentTakoformCandidates();
 
   expect(appSource).toMatch(/readonly\s+forms\s*:\s*readonly\s+InstalledTakoformForm\[\]/u);
-  expect(appSource).toMatch(/readonly\s+hostForms\s*:\s*readonly\s+InstalledTakoformForm\[\]/u);
+  expect(appSource).toMatch(/export\s+interface\s+AppPorts\s+extends\s+RetainedHostPorts\b/u);
+  expect(retainedHostSource).toMatch(
+    /readonly\s+hostForms\s*:\s*readonly\s+InstalledTakoformForm\[\]/u,
+  );
   expect(appSource).toMatch(/createAppRetainedHost\s*\(\s*ports\s*,/u);
   expect(appSource).toMatch(/forms\s*:\s*ports\.forms\s*,/u);
   expect(retainedHostSource).toMatch(/forms\s*:\s*ports\.hostForms\s*,/u);
