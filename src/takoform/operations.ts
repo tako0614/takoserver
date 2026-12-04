@@ -1,7 +1,16 @@
-import { sanitizedMessage } from "../error-envelope.ts";
 import { canonicalJson, isSha256Digest } from "../json.ts";
 import type { Clock, JsonObject } from "../ports.ts";
 import { acceptedAuthorityFromGrant, assertAcceptedAuthorityGrant } from "./accepted-authority.ts";
+import {
+  acceptedResponse,
+  failureTerminal,
+  immediateTerminalResponse,
+  isSuccessfulDelete,
+  jsonResponse,
+  pendingResponse,
+  successTerminal,
+  terminalResponse,
+} from "./deferred-operation-wire.ts";
 import type { EngineContext, EngineMutationCommit, TakoformEngine } from "./engine.ts";
 import { exactInstalledForm, type FormRegistry, sameFormRef } from "./forms.ts";
 import type { TakoformHostAuthority } from "./host-authority.ts";
@@ -13,28 +22,24 @@ import {
   type ResourceAddress,
   type TakoformStore,
 } from "./store.ts";
+import { recordValue as isRecord } from "./stored-values.ts";
 import {
   CROSS_RESOURCE_PRECONDITION,
   TakoformHostError,
-  type TakoformStoredResource,
   type TakoformV1Alpha3FormRef,
 } from "./types.ts";
 import {
   exactQuery,
-  failure,
   idempotencyKey,
   mutationBodySnapshot,
   mutationFingerprint,
   type ParsedMutationCommand,
   parseMutationCommand,
-  portableResourceView,
   type ResourcePath,
   requiredQuery,
-  resourceResponse,
   samePathResource,
 } from "./wire.ts";
 
-const OPERATION_API_VERSION = "operations.takoform.com/v1alpha1";
 const DEFAULT_POLLS_BEFORE_COMMIT = 2;
 const DEFAULT_LEASE_MILLISECONDS = 30_000;
 
@@ -950,12 +955,6 @@ function sameReplayTarget(
   });
 }
 
-function isSuccessfulDelete(replay: DeferredOperationRecord): boolean {
-  if (replay.operation !== "delete" || replay.phase !== "succeeded") return false;
-  const document = terminalDocument(replay);
-  return isRecord(document.result) && document.result.deleted === true;
-}
-
 function retainedLifecycleHeaders(request: Request): Readonly<Record<string, string>> {
   const result: Record<string, string> = {};
   for (const name of [
@@ -999,158 +998,6 @@ function storedCommit(
     ...(mutation.authorityFence ? { authorityFence: mutation.authorityFence } : {}),
     terminalJson,
   };
-}
-
-function successTerminal(
-  id: string,
-  mutation: EngineMutationCommit,
-  omitObservedStatus = false,
-): string {
-  if (mutation.kind === "delete") {
-    return canonicalJson({
-      ...operationDocument(id, true),
-      result: { deleted: true },
-    });
-  }
-  const resource = portableResourceView(mutation.resource, omitObservedStatus);
-  return canonicalJson({
-    ...operationDocument(id, true),
-    result: { resource },
-  });
-}
-
-function failureTerminal(id: string, code: string, message: string, hostCode?: string): string {
-  return canonicalJson({
-    ...operationDocument(id, true),
-    error: {
-      code,
-      message: sanitizedMessage(message) ?? code.replaceAll("_", " "),
-      requestId: `req_${id}`,
-      retryable: false,
-      ...(hostCode === undefined ? {} : { hostCode }),
-    },
-  });
-}
-
-function operationDocument(id: string, done: boolean): JsonObject {
-  return { apiVersion: OPERATION_API_VERSION, kind: "Operation", id, done };
-}
-
-function acceptedResponse(id: string, retryAfterSeconds: number): Response {
-  return new Response(canonicalJson({ operation: operationDocument(id, false) }), {
-    status: 202,
-    headers: {
-      "content-type": "application/json",
-      "retry-after": String(retryAfterSeconds),
-    },
-  });
-}
-
-function pendingResponse(id: string, retryAfterSeconds: number): Response {
-  return new Response(canonicalJson(operationDocument(id, false)), {
-    status: 200,
-    headers: {
-      "content-type": "application/json",
-      "retry-after": String(retryAfterSeconds),
-    },
-  });
-}
-
-function terminalResponse(operation: DeferredOperationRecord): Response {
-  const document = terminalDocument(operation);
-  if (isRecord(document.result) && isRecord(document.result.resource)) {
-    document.result.resource = portableResourceView(
-      document.result.resource as unknown as TakoformStoredResource,
-    );
-  }
-  return jsonResponse(canonicalJson(document));
-}
-
-function immediateTerminalResponse(
-  operation: DeferredOperationRecord,
-  lifecycleOperation: "create" | "update" | "import" | "delete",
-  omitObservedStatus = false,
-): Response {
-  const document = terminalDocument(operation);
-  if (isRecord(document.result) && isRecord(document.result.resource)) {
-    return resourceResponse(
-      document.result.resource as unknown as TakoformStoredResource,
-      lifecycleOperation === "create" ? 201 : 200,
-      omitObservedStatus,
-    );
-  }
-  if (lifecycleOperation === "delete" && isRecord(document.result) && document.result.deleted) {
-    return new Response(null, { status: 204 });
-  }
-  if (isRecord(document.error) && typeof document.error.code === "string") {
-    return failure(
-      document.error.code,
-      deferredFailureStatus(document.error.code),
-      undefined,
-      typeof document.error.message === "string" ? document.error.message : undefined,
-      typeof document.error.hostCode === "string" ? document.error.hostCode : undefined,
-    );
-  }
-  throw new TakoformHostError("internal_error", 500);
-}
-
-function terminalDocument(operation: DeferredOperationRecord): Record<string, unknown> {
-  if (!operation.terminalJson) throw new TakoformHostError("internal_error", 500);
-  let document: unknown;
-  try {
-    document = JSON.parse(operation.terminalJson);
-  } catch {
-    throw new TakoformHostError("internal_error", 500);
-  }
-  if (!isRecord(document)) throw new TakoformHostError("internal_error", 500);
-  return document;
-}
-
-function deferredFailureStatus(code: string): number {
-  switch (code) {
-    case "insufficient_funds":
-      return 402;
-    case "policy_denied":
-      return 403;
-    case "artifact_missing":
-    case "form_unknown":
-    case "operation_not_found":
-    case "resource_not_found":
-      return 404;
-    case "dependency_in_use":
-    case "import_conflict":
-    case "migration_required":
-    case "offering_mismatch":
-    case "operation_cancelled":
-    case "resource_busy":
-    case "space_mismatch":
-    case "uid_mismatch":
-      return 409;
-    case "generation_conflict":
-    case "revision_conflict":
-      return 412;
-    case "unsupported_capability":
-      return 422;
-    case "backend_unavailable":
-    case "form_unavailable":
-    case "unavailable":
-      return 503;
-    case "internal_error":
-      return 500;
-    default:
-      return 400;
-  }
-}
-
-function jsonResponse(body: string): Response {
-  return new Response(body, {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isTerminal(operation: DeferredOperationRecord): boolean {
