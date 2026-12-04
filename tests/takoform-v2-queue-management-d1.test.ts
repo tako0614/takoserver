@@ -29,19 +29,24 @@ import {
 } from "../src/takoform-v2/worker-queue-delivery.ts";
 import { splitMigration } from "./helpers/d1-migration-statements.ts";
 
-function loseOneWriteAck(sql: Sql, needle: string): Sql {
-  let lost = false;
+function loseOneWriteAck(sql: Sql, needle: string) {
+  let lostWriteChanges: number | undefined;
   return {
-    query: (statement, params) => sql.query(statement, params),
-    batch: (statements) => sql.batch(statements),
-    async run(statement, params) {
-      const result = await sql.run(statement, params);
-      if (!lost && statement.includes(needle)) {
-        lost = true;
-        throw new Error("injected lost SQL acknowledgement");
-      }
-      return result;
+    get lostWriteChanges() {
+      return lostWriteChanges;
     },
+    sql: {
+      query: (statement, params) => sql.query(statement, params),
+      batch: (statements) => sql.batch(statements),
+      async run(statement, params) {
+        const result = await sql.run(statement, params);
+        if (lostWriteChanges === undefined && statement.includes(needle)) {
+          lostWriteChanges = result.changes;
+          throw new Error("injected lost SQL acknowledgement");
+        }
+        return result;
+      },
+    } satisfies Sql,
   };
 }
 
@@ -409,12 +414,9 @@ test("local Miniflare D1 atomically admits one v2 Consumer for a Queue", async (
       incarnationOperationId: "d1-sqlite-incarnation",
     };
     expect(await authorizeV2QueueBatchSend(sql, sqliteExecution)).toBe("authorized");
-    expect(
-      await armV2QueueBatchSQLiteExternalUse(
-        loseOneWriteAck(sql, "sqlite_drain_state = 'pending'"),
-        sqliteExecution,
-      ),
-    ).toBe(true);
+    const armAck = loseOneWriteAck(sql, "SET sqlite_drain_state = 'pending'");
+    expect(await armV2QueueBatchSQLiteExternalUse(armAck.sql, sqliteExecution)).toBe(true);
+    expect(armAck.lostWriteChanges).toBe(1);
     expect(await armV2QueueBatchSQLiteExternalUse(createD1Sql(database), sqliteExecution)).toBe(
       true,
     );
@@ -445,12 +447,14 @@ test("local Miniflare D1 atomically admits one v2 Consumer for a Queue", async (
         [terminal.kind, terminal.receiptDigest, sqliteExecution.batchId],
       ),
     ).rejects.toThrow();
+    const terminalAck = loseOneWriteAck(sql, "SET terminal_kind = ?");
     expect(
-      await recordV2QueueBatchTerminal(loseOneWriteAck(sql, "SET terminal_kind = ?"), {
+      await recordV2QueueBatchTerminal(terminalAck.sql, {
         execution: sqliteExecution,
         ...terminal,
       }),
     ).toBe(true);
+    expect(terminalAck.lostWriteChanges).toBe(1);
     expect(
       await recordV2QueueBatchTerminal(createD1Sql(database), {
         execution: sqliteExecution,
@@ -472,23 +476,24 @@ test("local Miniflare D1 atomically admits one v2 Consumer for a Queue", async (
         receiptDigest: "f".repeat(64),
       }),
     ).toBe(false);
+    const wrongDrainAck = loseOneWriteAck(sql, "SET sqlite_drain_state = 'drained'");
     expect(
-      await confirmV2QueueBatchSQLiteDrained(
-        loseOneWriteAck(sql, "SET sqlite_drain_state = 'drained'"),
-        {
-          execution: sqliteExecution,
-          terminal: { ...terminal, receiptDigest: "f".repeat(64) },
-          receiptDigest: drainDigest,
-        },
-      ),
+      await confirmV2QueueBatchSQLiteDrained(wrongDrainAck.sql, {
+        execution: sqliteExecution,
+        terminal: { ...terminal, receiptDigest: "f".repeat(64) },
+        receiptDigest: drainDigest,
+      }),
     ).toBe(false);
+    expect(wrongDrainAck.lostWriteChanges).toBe(0);
+    const drainAck = loseOneWriteAck(createD1Sql(database), "SET sqlite_drain_state = 'drained'");
     expect(
-      await confirmV2QueueBatchSQLiteDrained(createD1Sql(database), {
+      await confirmV2QueueBatchSQLiteDrained(drainAck.sql, {
         execution: sqliteExecution,
         terminal,
         receiptDigest: drainDigest,
       }),
     ).toBe(true);
+    expect(drainAck.lostWriteChanges).toBe(1);
     expect(
       await confirmV2QueueBatchSQLiteDrained(sql, {
         execution: sqliteExecution,
