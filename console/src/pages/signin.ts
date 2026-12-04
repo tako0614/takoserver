@@ -3,6 +3,7 @@ import { type Child, h, live, text } from "../dom.ts";
 import { beginGoogleSignIn } from "../google.ts";
 import { consoleLocale, setConsoleLocale, tr } from "../i18n.ts";
 import { mark } from "../mark.ts";
+import { createApiOriginEditor } from "../origin-editor.ts";
 import { effect, type Resource, resource, signal, untrack } from "../reactive.ts";
 import { route } from "../router.ts";
 import {
@@ -10,9 +11,7 @@ import {
   apiOrigin,
   applyTheme,
   captureSessionScope,
-  normalizeApiOrigin,
   refreshSharedAuthAvailability,
-  setApiOrigin,
   sharedAuthAvailable,
   sharedAuthProbeState,
   signInSession,
@@ -603,26 +602,16 @@ function endpointField(reload: () => void): Child {
     activeError.set(describe);
     setFieldError(input, originError, describe ? describe() : null);
   };
-  const save = (): void => {
-    const normalized = normalizeApiOrigin(input.value);
-    if (!normalized) {
-      const describeError = () =>
-        tr(
-          "有効なHTTP(S)オリジンを入力してください（例: https://api.example.com）",
-          "Enter a valid HTTP(S) origin (for example, https://api.example.com)",
-        );
-      showError(describeError);
+  const { save, onInput, onKeydown } = createApiOriginEditor({
+    readInput: () => input,
+    clearError: () => showError(null),
+    showInvalid(describe) {
+      showError(describe);
       input.focus?.();
-      toast(describeError(), "bad");
-      return;
-    }
-    showError(null);
-    input.value = normalized;
-    setApiOrigin(normalized);
-    void refreshSharedAuthAvailability(true);
-    reload();
-    toast(tr("接続先を更新しました", "Endpoint updated"), "ok");
-  };
+      toast(describe(), "bad");
+    },
+    reloadProviders: reload,
+  });
   const input = h("input", {
     class: "input",
     id: "signin-api-origin",
@@ -631,15 +620,8 @@ function endpointField(reload: () => void): Child {
     autocomplete: "off",
     spellcheck: "false",
     value: untrack(apiOrigin),
-    onInput: () => {
-      if (normalizeApiOrigin(input.value)) showError(null);
-    },
-    onKeydown: (event: KeyboardEvent) => {
-      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
-        event.preventDefault();
-        save();
-      }
-    },
+    onInput,
+    onKeydown,
   });
   effect(() => {
     consoleLocale();

@@ -2,6 +2,7 @@ import type { Organization } from "../api.ts";
 import { type Child, h, live, text } from "../dom.ts";
 import { guideLink, workerSupport } from "../first-run.ts";
 import { consoleLocale, setConsoleLocale, tr } from "../i18n.ts";
+import { createApiOriginEditor } from "../origin-editor.ts";
 import { effect, resource } from "../reactive.ts";
 import { linkProps } from "../router.ts";
 import {
@@ -9,10 +10,7 @@ import {
   apiOrigin,
   applyTheme,
   hostV2Base,
-  normalizeApiOrigin,
   principal,
-  refreshSharedAuthAvailability,
-  setApiOrigin,
   signOut,
   type Theme,
   theme,
@@ -120,24 +118,16 @@ export function settingsPage(organization: Organization): Child {
         id: "settings-api-origin-error",
         hidden: true,
       });
-      const save = (): void => {
-        const normalized = normalizeApiOrigin(input.value);
-        if (!normalized) {
-          const message = tr(
-            "有効なHTTP(S)オリジンを入力してください（例: https://api.example.com）",
-            "Enter a valid HTTP(S) origin (for example, https://api.example.com)",
-          );
+      const { save, onInput, onKeydown } = createApiOriginEditor({
+        readInput: () => input,
+        clearError: () => setFieldError(input, originError, null, ["settings-api-origin-hint"]),
+        showInvalid(describe) {
+          const message = describe();
           setFieldError(input, originError, message, ["settings-api-origin-hint"]);
           input.focus?.();
           toast(message, "bad");
-          return;
-        }
-        setFieldError(input, originError, null, ["settings-api-origin-hint"]);
-        input.value = normalized;
-        setApiOrigin(normalized);
-        void refreshSharedAuthAvailability(true);
-        toast(tr("接続先を更新しました", "Endpoint updated"), "ok");
-      };
+        },
+      });
       const input = h("input", {
         class: "input",
         id: "settings-api-origin",
@@ -147,17 +137,8 @@ export function settingsPage(organization: Organization): Child {
         spellcheck: "false",
         "aria-describedby": "settings-api-origin-hint",
         value: apiOrigin(),
-        onInput: () => {
-          if (normalizeApiOrigin(input.value)) {
-            setFieldError(input, originError, null, ["settings-api-origin-hint"]);
-          }
-        },
-        onKeydown: (event: KeyboardEvent) => {
-          if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
-            event.preventDefault();
-            save();
-          }
-        },
+        onInput,
+        onKeydown,
       });
       return card(
         tr("API接続先", "API endpoint"),
